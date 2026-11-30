@@ -868,7 +868,7 @@ function showState(title,msg){
 function render(){
   if(!S.ready)return;
   /* a redraw (a sync, a new job) would stop the past-days strip mid-swipe: wait until it settles */
-  if(!S.manager&&S.mode!=='board'&&!S.pCenter&&S.pScrollAt&&Date.now()-S.pScrollAt<120){
+  if(!S.manager&&S.mode!=='board'&&S.pScrollAt&&Date.now()-S.pScrollAt<120){
     if(!S.pDeferAt)S.pDeferAt=Date.now();
     if(Date.now()-S.pDeferAt<500){clearTimeout(S.pDefer);S.pDefer=setTimeout(render,130);return} /* but never hold a redraw (or a tap) for more than half a second */
   }
@@ -892,9 +892,13 @@ function renderTop(){
   let eyebrow,title,extra='';
   if(S.tab==='schedule'){
     title=S.manager?'Schedule':'My jobs';eyebrow=S.manager?longDay(S.day):longDay(today());
-    if(S.manager){
-      const t0=today();const first=addDays(S.day<t0?S.day:t0,S.day<t0?-3:-14);const last=addDays(S.day>addDays(t0,120)?S.day:addDays(t0,120),7);
-      const cnt={};S.jobs.forEach(j=>{if(j.status!=='cancelled')cnt[j.date]=(cnt[j.date]||0)+1});
+    {
+      const t0=today();
+      /* managers: two weeks back; technicians: five weeks back, or further to their oldest loaded job */
+      let first=addDays(S.day<t0?S.day:t0,S.day<t0?-3:(S.manager?-14:-35));
+      if(!S.manager&&S.day<addDays(t0,-35))first=addDays(S.day,-3);
+      let last=addDays(S.day>addDays(t0,120)?S.day:addDays(t0,120),7);
+      const cnt={};S.jobs.forEach(j=>{if(j.status!=='cancelled'){cnt[j.date]=(cnt[j.date]||0)+1;if(!S.manager){if(j.date<first)first=j.date;if(j.date>last)last=addDays(j.date,7)}}});
       let days='';
       for(let d=first;d<=last;d=addDays(d,1)){const n=cnt[d]||0;const dd=parse(d);
         days+='<button class="day'+(d===S.day?' sel':'')+(d===t0?' today':'')+(dd.getDay()===1?' wk':'')+'" data-act="day" data-v="'+d+'" aria-label="'+esc(longDay(d))+', '+n+' jobs"'+(d===S.day?' aria-current="date"':'')+'><span>'+DOW[dd.getDay()]+'</span><span class="n">'+dd.getDate()+'</span><span class="c">'+(n||'–')+'</span></button>'}
@@ -915,6 +919,7 @@ function renderTop(){
   const strip=$('#days');
   if(strip){
     /* first put the strip back exactly where it was (a redraw starts it at the far left), then glide to the day if asked to */
+    S.pProg=Date.now(); /* scroll events from our own repositioning are not the user's swipe */
     if(keepLeft!=null){const kb=keepDate&&strip.querySelector('.day[data-v="'+keepDate+'"]');
       strip.scrollLeft=kb?Math.max(0,kb.getBoundingClientRect().left-strip.getBoundingClientRect().left+strip.scrollLeft-keepDx):keepLeft}
     if(S.centerDay||keepLeft==null){const smooth=!!S.centerDay&&keepLeft!=null;S.centerDay=false;centerSelected(smooth)}
@@ -930,8 +935,9 @@ function dayLabelFromScroll(){
   const b=strip.querySelector('.day');if(!b)return;
   const step=b.offsetWidth+4;const idx=Math.max(0,Math.round((strip.scrollLeft+strip.clientWidth/2-4)/step-.5));
   const d=parse(addDays(strip.dataset.first,idx));mo.textContent=MONL[d.getMonth()]+' '+d.getFullYear();
+  if(!S.manager&&strip.scrollLeft<80&&!S.pastAll)loadAllPast(); /* reached the oldest loaded day: fetch a technician's full history */
 }
-document.addEventListener('scroll',e=>{if(e.target&&e.target.id==='pdays'){if(Date.now()-(S.pProg||0)>150)S.pScrollAt=Date.now();cancelAnimationFrame(S.pdf);S.pdf=requestAnimationFrame(pDayLabel)}if(e.target&&e.target.id==='days'){cancelAnimationFrame(S.dlf);S.dlf=requestAnimationFrame(dayLabelFromScroll)}},true);
+document.addEventListener('scroll',e=>{if(e.target&&e.target.id==='days'){if(Date.now()-(S.pProg||0)>150)S.pScrollAt=Date.now();cancelAnimationFrame(S.dlf);S.dlf=requestAnimationFrame(dayLabelFromScroll)}},true);
 /* On-screen keyboard: lift the sheet above it so every field can be scrolled into view */
 (function(){
   const vv=window.visualViewport;if(!vv)return;
@@ -991,24 +997,11 @@ function renderMine(){
   const upcoming=live.filter(j=>j.date>=t).sort(byStart);
   const todays=upcoming.filter(j=>j.date===t);
   const pastAllJobs=live.filter(j=>j.date<t);
-  const sel=S.pPicked?S.pDay:t;S.pDay=sel;
+  const sel=S.day;
+  if(!S.pastAll&&sel<addDays(t,-90))loadAllPast();
   const next=sel===t?todays.find(j=>j.status!=='done'):null;
   let h='';
   if(S.readOnly)h+='<div class="banner">You can see your jobs but can\'t update them or send messages yet. Ask the office to check your access.</div>';
-  /* day strip: past, today and the months ahead (same look as the manager's schedule) */
-  {
-    const cnt={};live.forEach(j=>{cnt[j.date]=(cnt[j.date]||0)+1});
-    let lo=addDays(t,-35);if(sel<lo)lo=addDays(sel,-3);
-    live.forEach(j=>{if(j.date<lo)lo=j.date});
-    let hi=addDays(t,120);if(sel>hi)hi=addDays(sel,7);
-    live.forEach(j=>{if(j.date>hi)hi=addDays(j.date,7)});
-    let ds='';
-    for(let d=lo;d<=hi;d=addDays(d,1)){const n=cnt[d]||0,dd=parse(d);
-      ds+='<button class="day'+(d===sel?' sel':'')+(d===t?' today':'')+(dd.getDay()===1?' wk':'')+'" data-act="pday" data-v="'+d+'" aria-label="'+esc(longDay(d))+', '+n+' jobs"'+(d===sel?' aria-current="date"':'')+'><span>'+DOW[dd.getDay()]+'</span><span class="n">'+dd.getDate()+'</span><span class="c">'+(n||'–')+'</span></button>'}
-    const sd=parse(sel);
-    h+='<div class="pbar"><div class="weekbar"><button class="wbtn" data-act="pweek" data-v="-7" aria-label="Back one week">‹</button><span class="mo" id="pdaymo">'+esc(MONL[sd.getMonth()]+' '+sd.getFullYear())+'</span><label for="p-date" class="sr">Go to date</label><input type="date" id="p-date" class="datepick" value="'+esc(sel)+'">'+(sel!==t?'<button class="wbtn" data-act="ptoday">Today</button>':'')+'<button class="wbtn" data-act="pweek" data-v="7" aria-label="Forward one week">›</button></div>'+
-      '<div class="days" id="pdays" data-first="'+esc(lo)+'" role="group" aria-label="Days. Swipe sideways to see more.">'+ds+'</div></div>';
-  }
   if(sel===t){
     if(!upcoming.length){
       h+='<div class="empty"><h3>No jobs assigned</h3><p>When the office gives you a job it appears here straight away, with the address, vehicle and what to collect. To plan ahead, pick a day on the strip and tap New job.</p></div>';
@@ -1050,31 +1043,8 @@ function renderMine(){
     }
   }
   h+='<p class="note">You only see jobs the office has given to you.</p><button class="btn ghost" data-act="signout" style="align-self:flex-start">Sign out of '+esc(S.email||'')+'</button>';
-  const oldP=$('#pdays');let keepP=null,keepDx=0;
-  /* remember which day sits at the left edge, and exactly how far in, so a redraw puts the strip back to the pixel */
-  if(oldP){const r=oldP.getBoundingClientRect();const e0=[].find.call(oldP.querySelectorAll('.day'),x=>x.getBoundingClientRect().right>r.left+1);if(e0){keepP=e0.dataset.v;keepDx=e0.getBoundingClientRect().left-r.left}}
-  const pWas=document.activeElement&&document.activeElement.id==='p-date';
   $('#view').innerHTML=h;
-  if(pWas){const g=$('#p-date');if(g)g.focus()}
-  const ps=$('#pdays');
-  if(ps){
-    const se=ps.querySelector('.day.sel');
-    S.pProg=Date.now(); /* the scroll events from our own repositioning are not the user's swipe */
-    const center=()=>{if(se)ps.scrollLeft=Math.max(0,se.offsetLeft-4-(ps.clientWidth-se.offsetWidth)/2)};
-    /* first put the strip back exactly where it was (a redraw starts it at the far left), then glide to the picked day if asked to */
-    const kb=keepP&&ps.querySelector('.day[data-v="'+keepP+'"]');
-    if(kb)ps.scrollLeft=Math.max(0,kb.getBoundingClientRect().left-ps.getBoundingClientRect().left+ps.scrollLeft-keepDx);
-    if(S.pCenter||!kb){const sm=!!S.pCenter&&!!kb;S.pCenter=false;if(sm&&ps.scrollTo&&se)ps.scrollTo({left:Math.max(0,se.offsetLeft-4-(ps.clientWidth-se.offsetWidth)/2),behavior:'smooth'});else center()}
-  }
 }
-function pDayLabel(){
-  const strip=$('#pdays'),mo=$('#pdaymo');if(!strip||!mo)return;
-  const b=strip.querySelector('.day');if(!b)return;
-  const step=b.offsetWidth+4;const idx=Math.max(0,Math.round((strip.scrollLeft+strip.clientWidth/2-4)/step-.5));
-  const d=parse(addDays(strip.dataset.first,idx));mo.textContent=MONL[d.getMonth()]+' '+d.getFullYear();
-  if(strip.scrollLeft<80&&!S.pastAll)loadAllPast(); /* reached the oldest loaded day: fetch full history */
-}
-function setPDay(d){S.pDay=d;S.pPicked=true;S.pCenter=true;if(d<addDays(today(),-90))loadAllPast();render()}
 
 /* ---------- detail sheet ---------- */
 function findJob(key){return S.jobs.find(j=>j.wid+'/'+j.id===key)}
@@ -1245,7 +1215,7 @@ function renderDetail(){
 }
 
 /* ---------- form ---------- */
-function formDay(){if(S.manager)return S.day;const d=S.pPicked&&S.pDay?S.pDay:today();return d<today()?today():d}
+function formDay(){return S.manager||S.day>=today()?S.day:today()}
 function renderForm(){
   const fd=formDay();
   const base={type:'unit',date:fd,start:(fd===today()?nowHHMM():'09:00'),duration:60,techId:(S.worker!=='all'?S.worker:''),wid:'',status:'booked'};
@@ -1389,7 +1359,7 @@ async function submitForm(f){
   if(ok&&old&&(old.wid||'')!==wid){ok=await write(()=>jobsCol(old.wid).doc(old.id).delete())}
   if(btn)btn.disabled=false;
   if(ok){toast(old?'Job updated':(tech?'Job saved for '+tech.name:'Job saved'));
-    S.day=data.date;if(!S.manager){S.pDay=data.date;S.pPicked=true;S.pCenter=true}
+    S.day=data.date;if(!S.manager)S.centerDay=true;
     if(old){S.editing=null;S.openKey=wid+'/'+ref.id;S.sheet='detail';renderDetail()}else closeSheet();
     render();
   }
@@ -1877,7 +1847,7 @@ window.addEventListener('hashchange',()=>{if(S.ready)setBoard(location.hash==='#
 /* the TV never reloads on its own, so pick up new versions of the app: reload once a night while the screen is hidden */
 setInterval(()=>{if(S.unit&&S.bLocked&&new Date().getHours()===4&&Date.now()-(S.bStart||0)>3600000)location.reload()},60000);
 /* the unit screen's date field is picker-only: a click anywhere on it opens the calendar, and typing into the DD/MM/YYYY parts is blocked */
-document.addEventListener('click',ev=>{const t=ev.target;if(t&&(t.id==='b-date'||t.id==='p-date')){try{t.showPicker()}catch(e){}}});
+document.addEventListener('click',ev=>{const t=ev.target;if(t&&t.id==='b-date'){try{t.showPicker()}catch(e){}}});
 document.addEventListener('keydown',ev=>{const t=ev.target;if(!t||t.id!=='b-date'||ev.key==='Tab'||ev.key==='Escape')return;
   ev.preventDefault();if(ev.key==='Enter'||ev.key===' '||ev.key==='ArrowDown'){try{t.showPicker()}catch(e){}}});
 document.addEventListener('focusout',ev=>{if(ev.target&&ev.target.id==='b-date'&&S.ready&&S.mode==='board')setTimeout(renderBoard,0)});
@@ -1936,9 +1906,6 @@ document.addEventListener('click',async ev=>{
   else if(a==='del'){S.confirmDel=true;renderDetail()}
   else if(a==='del-no'){S.confirmDel=false;renderDetail()}
   else if(a==='gsignin'){el.disabled=true;try{await FB.google()}catch(e){el.disabled=false;toast(e&&e.code==='auth/popup-closed-by-user'?'Sign-in was cancelled.':'Google sign-in didn\'t work here. Try the email link instead.')}}
-  else if(a==='pday'){setPDay(v)}
-  else if(a==='pweek'){setPDay(addDays(S.pDay,Number(v)))}
-  else if(a==='ptoday'){S.pPicked=false;S.pCenter=true;render()}
   else if(a==='past-show'){S.showPast=true;S.pastN=30;S.pastReady=!!S.pastAll;loadAllPast();render()}
   else if(a==='past-more'){S.pastN=(S.pastN||30)+30;render()}
   else if(a==='past-hide'){S.showPast=false;render()}
@@ -2022,7 +1989,6 @@ document.addEventListener('change',ev=>{
   if(t.id==='clip-until'){clipSet({until:Number(t.value)||12});return}
   if(t.id==='clip-pick'){clipSet({pick:t.value});return}
   if(t.id==='b-date'&&/^\d{4}-\d{2}-\d{2}$/.test(t.value)){S.bTouch=Date.now();S.bDate=t.value===today()?null:t.value;S.bFresh={};renderBoard(true)}
-  if(t.id==='p-date'&&/^\d{4}-\d{2}-\d{2}$/.test(t.value)){setPDay(t.value);return}
   if(t.id==='goto-date'&&/^\d{4}-\d{2}-\d{2}$/.test(t.value)){S.day=t.value;S.centerDay=true;render()}
   if(t.form&&t.form.id==='sqform')sqUpdate(t);
   if(t.name==='type'&&t.form&&t.form.id==='jobform')applyType(t.value==='mobile');
