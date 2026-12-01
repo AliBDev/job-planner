@@ -746,6 +746,10 @@ function subTeam(){
     S.team=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();afterMsgs();
   },onErr);
 }
+/* a refresh (pull down) reopens the tab you were on, not the schedule */
+const TABS_OK=()=>S.manager?['schedule','clients','money','messages','team']:['schedule','workshop','messages'];
+function rememberTab(){try{sessionStorage.setItem('cr:tab',S.tab)}catch(e){}}
+function restoreTab(){try{const t=sessionStorage.getItem('cr:tab');if(t&&t!=='schedule'&&TABS_OK().includes(t)&&(FEATURE_MESSAGING||t!=='messages'))S.tab=t}catch(e){}}
 function afterMsgs(){if(S.tab==='messages'&&S.thread)markSeen(S.thread);render()}
 function startManager(){
   subJobs('board','');if(!S.unit)subTeam();
@@ -911,6 +915,7 @@ function showState(title,msg){
 }
 function render(){
   if(!S.ready)return;
+  rememberTab();
   /* a redraw (a sync, a new job) would stop the past-days strip mid-swipe: wait until it settles */
   if(!S.manager&&S.mode!=='board'&&S.pScrollAt&&Date.now()-S.pScrollAt<120){
     if(!S.pDeferAt)S.pDeferAt=Date.now();
@@ -2298,8 +2303,8 @@ async function boot(){
     S.manager=await user.isOwner();S.googleName=u.displayName||'';
     {const sig=u.uid+'|'+(u.displayName||'')+'|'+(u.photoURL||'');let last='';try{last=localStorage.getItem('profSig')||''}catch(e){}
       if(sig!==last)FB.saveProfile(u).then(()=>{try{localStorage.setItem('profSig',sig)}catch(e){}},()=>{})}
-    if(S.manager){S.ready=true;startManager();backupNudge()}
-    else{const ok=await startWorker();if(!ok)return;S.ready=true}
+    if(S.manager){restoreTab();S.ready=true;startManager();backupNudge()}
+    else{const ok=await startWorker();if(!ok)return;restoreTab();S.ready=true}
     setBoard(location.hash==='#board');
     if(!S.unit)maybeSurprise();
   });
