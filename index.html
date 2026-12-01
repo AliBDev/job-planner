@@ -1388,7 +1388,7 @@ async function regLookup(){
     const make=vehFix(titleCase(d.make)),model=vehFix(titleCase(d.model));const v=f.elements.vehicle;
     const bits=[make,model,titleCase(d.colour),d.year,titleCase(d.fuel),d.cc?d.cc+'cc':''].filter(Boolean).join(', ');
     const mot=d.motExpiry?' MOT to '+d.motExpiry+'.':(d.motStatus?' MOT: '+d.motStatus+'.':'');
-    if(!v.value.trim()&&make){v.value=(make+' '+model).trim()+(model?'':' ');v.focus();v.setSelectionRange(v.value.length,v.value.length);msg.textContent=bits+'.'+mot+(model?'':' Add the model.')}
+    if(make){v.value=(make+' '+model).trim()+(model?'':' ');v.focus();v.setSelectionRange(v.value.length,v.value.length);msg.textContent=bits+'.'+mot+(model?'':' Add the model.')}
     else msg.textContent=bits+'.'+mot;
   }catch(e){if($('#reg-msg'))msg.textContent='Could not reach the lookup. Fill it in by hand.'}
   finally{const b=$('#reglook');if(b)b.disabled=false}
