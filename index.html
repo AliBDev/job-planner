@@ -2123,6 +2123,12 @@ function clrPlace(){
 document.addEventListener('focusin',ev=>{const t=ev.target;clrEl=t.matches&&t.matches(CLEARABLE)?t:null;clrPlace()});
 document.addEventListener('focusout',()=>{setTimeout(()=>{if(!clrEl||document.activeElement!==clrEl)clrBtn.hidden=true},250)});
 document.addEventListener('input',()=>clrPlace());
+/* capital letter at the start of each word in a client's name (some Android keyboards ignore autocapitalize) */
+document.addEventListener('input',ev=>{
+  const el=ev.target;if(!el||el.id!=='c-name'||ev.isComposing||/^delete/.test(ev.inputType||''))return;
+  const v=el.value,nv=v.replace(/(^|[\s\-\/&(.])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+  if(nv===v)return;const st=el.selectionStart,en=el.selectionEnd;el.value=nv;try{el.setSelectionRange(st,en)}catch(e){}
+});
 document.addEventListener('scroll',()=>{if(!clrBtn.hidden)clrPlace()},true);
 window.addEventListener('resize',()=>clrPlace());
 if(window.visualViewport)window.visualViewport.addEventListener('resize',()=>clrPlace());
