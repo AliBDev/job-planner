@@ -1818,7 +1818,6 @@ function renderBoard(force){
   const card=(j,kind,cx)=>{
     const st=minsOf(j.start);let flag='';
     if(j.date<t)flag='<span class="b-flag late">Carried over from '+esc(shortDay(j.date))+'</span>';
-    else if(kind==='next'&&isToday){const d=st-nowM;if(d<0)flag='<span class="b-flag late">Due '+ago(-d)+' ago</span>';else if(d<=30)flag='<span class="b-flag soon">In '+d+' min</span>'}
     else if(kind==='prog'&&isToday){const d=st+(Number(j.duration)||60)-nowM;flag=d<0?'<span class="b-flag late">Over by '+ago(-d)+'</span>':'<span class="b-flag">Finish by '+esc(endTime(j.start,j.duration))+'</span>'}
     const tn=jobTechName(j);const f=fresh(j);
     const desc=priv?'':[j.description,j.notes].filter(Boolean).join(' · ');
