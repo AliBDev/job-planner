@@ -1172,7 +1172,7 @@ function renderMoney(){
   if(!list.length)h+='<p class="note">Nobody owes you anything for past jobs.</p>';
   else h+='<div class="list">'+list.map(g=>{
     const oldJ=g.jobs.slice().sort(byStart)[0];
-    const act=g.client?'data-act="client-open" data-v="'+esc(g.client.id)+'"':'data-act="open" data-v="'+esc(oldJ.wid+'/'+oldJ.id)+'"';
+    const act=g.client?'data-act="client-open" data-v="'+esc(g.client.id)+'"':'data-act="'+(g.jobs.length>1?'owed-open':'open')+'" data-v="'+esc(g.jobs.length>1?g.name:oldJ.wid+'/'+oldJ.id)+'"';
     const days=Math.round((parse(t)-parse(g.oldest))/86400000);
     return '<button class="crow" '+act+'><span class="nm"><b>'+esc(g.name)+'</b><span>'+g.jobs.length+(g.jobs.length===1?' unpaid job':' unpaid jobs')+' · oldest '+(days<=0?'today':days===1?'yesterday':days+' days ago')+'</span></span><span class="cr-r"><span class="price" style="color:var(--bad)">'+money2(g.owed)+'</span></span></button>'}).join('')+'</div>';
   h+='<p class="note">Collected counts jobs marked paid plus deposits taken. Owed counts unpaid jobs up to today; upcoming jobs aren\'t owed yet.</p>';
@@ -2038,6 +2038,7 @@ document.addEventListener('click',async ev=>{
     {const q=String(($('#client-search')||{}).value||'').trim().slice(0,80);   /* carry what was typed in the search box into the new client */
      S.clientPrefill=!q?null:(/^[\d\s+()-]{5,}$/.test(q)?{phone:q}:{name:q})}
     openSheet('client');renderClientForm();const n=$('#c-name');if(n){n.focus();try{n.setSelectionRange(n.value.length,n.value.length)}catch(e){}}}
+  else if(a==='owed-open'){S.sqLock=null;S.sq=sqDefaults();S.sq.text=v;S.sq.pay='unpaid';S.sq.when='custom';S.sq.to=today();openSheet('search');renderSearch()}
   else if(a==='client-open'){const c=S.clients.find(x=>x.id===v);if(!c)return;S.viewClient=v;S.cvFilter='all';openSheet('clientview');renderClientView();$('#panel').scrollTop=0}
   else if(a==='client-edit'){const c=S.clients.find(x=>x.id===S.viewClient);if(!c)return;S.clientEdit=Object.assign({},c);S.confirmClientDel=false;S.sheet='client';renderClientForm();$('#panel').scrollTop=0}
   else if(a==='client-back'){const id=S.clientEdit&&S.clientEdit.id;S.clientEdit=null;S.confirmClientDel=false;S.viewClient=id;S.sheet='clientview';renderClientView();$('#panel').scrollTop=0}
