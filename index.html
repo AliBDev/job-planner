@@ -703,13 +703,29 @@ function toast(msg){
 }
 
 /* ---------- subscriptions ---------- */
-function rebuild(){S.jobs=Object.values(S.src).flat();S.lastSync=Date.now();S.offline=false;render()}
+function rebuild(){S.jobs=Object.values(S.src).flat();if(!S.manager)S.others=Object.values(S.osrc||{}).flat().filter(o=>o.wid!==S.me&&!S.jobs.some(m=>m.id===o.id));S.lastSync=Date.now();S.offline=false;render()}
 function subJobs(key,wid){
   if(S.subs['jobs:'+key])return;
   const cutoff=addDays(today(),-90);
   S.subs['jobs:'+key]=(S.manager||S.pastAll?jobsCol(wid):jobsCol(wid).where('date','>=',cutoff)).onSnapshot(snap=>{
     S.src[key]=snap.docs.map(d=>Object.assign({},d.data(),{id:d.id,wid:wid||''}));if(S.pastAll&&key===S.me)S.pastReady=true;rebuild();
   },onErr);
+}
+/* technicians can also see every other unit job (to cover or take over a colleague's job). Needs the matching Firestore rules; until then it stays quietly empty. */
+const unitQ=col=>col.where('type','==','unit').where('status','in',['booked','in_progress']);
+function subOthers(){
+  S.osrc=S.osrc||{};S.others=S.others||[];
+  const sub=(key,wid)=>{
+    if(S.subs['o:'+key])return;
+    S.subs['o:'+key]=unitQ(jobsCol(wid)).onSnapshot(snap=>{
+      S.osrc[key]=snap.docs.map(d=>Object.assign({},d.data(),{id:d.id,wid:wid})).filter(j=>j.type==='unit'&&j.status!=='cancelled'&&j.status!=='done');S.othersOk=true;rebuild();
+    },()=>{S.osrc[key]=[];S.othersOk=S.othersOk||false;rebuild()});
+  };
+  sub('board','');
+  S.subs.otechs=S.db.collection('board/main/techs').onSnapshot(snap=>{
+    S.techs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+    S.techs.forEach(t=>{if(t.uid&&t.uid!==S.me)sub(t.uid,t.uid)});render();
+  },()=>{});
 }
 /* a technician normally loads the last 90 days; "Show past jobs" switches to their full history */
 function loadAllPast(){
@@ -765,7 +781,7 @@ async function startWorker(){
     if(!s.exists)await ref.set({email:S.email,techId:al.techId||'',name:al.name||'',joinedAt:Date.now()});
     else if((s.data()||{}).techId!==(al.techId||''))await ref.update({email:S.email,techId:al.techId||'',name:al.name||''});
   }catch(e){S.readOnly=true}
-  subJobs(S.me,S.me);subDM(S.me);subTeam();
+  S.myTechId=al.techId||'';subJobs(S.me,S.me);subDM(S.me);subTeam();subOthers();
   /* technicians can look up saved clients when booking a job (read only). Until the rules allow it this quietly stays empty. */
   S.subs.clients=S.db.collection('board/main/clients').onSnapshot(snap=>{
     S.clients=snap.docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'en',{sensitivity:'base'}));
@@ -904,6 +920,7 @@ function render(){
   renderTop();renderNav();
   if(S.tab==='schedule')(S.manager?renderSchedule:renderMine)();
   else if(S.tab==='messages')renderMessages();
+  else if(S.tab==='workshop'&&!S.manager)renderWorkshop();
   else if(S.tab==='clients'&&S.manager)renderClients();
   else if(S.tab==='money'&&S.manager)renderMoney();
   else renderTeam();
@@ -932,6 +949,7 @@ function renderTop(){
       const sd=parse(S.day);const mo=MONL[sd.getMonth()]+' '+sd.getFullYear();
       extra='<div class="weekbar"><button class="wbtn" data-act="week" data-v="-7" aria-label="Back one week">‹</button><span class="mo" id="daymo">'+esc(mo)+'</span><label for="goto-date" class="sr">Go to date</label><input type="date" id="goto-date" class="datepick" value="'+esc(S.day)+'">'+(S.day!==t0?'<button class="wbtn" data-act="today">Today</button>':'')+'<button class="wbtn" data-act="week" data-v="7" aria-label="Forward one week">›</button></div><div class="days" id="days" data-first="'+esc(first)+'" role="group" aria-label="Days. Swipe sideways to see more.">'+days+'</div>';
     }
+  }else if(S.tab==='workshop'&&!S.manager){title='Workshop';eyebrow='Every unit job'
   }else if(S.tab==='messages'){title='Messages';const u=totalUnread();eyebrow=u?u+' unread':'All caught up'}
   else if(S.tab==='clients'){title='Clients';eyebrow=S.clients.length+(S.clients.length===1?' saved client':' saved clients')}
   else if(S.tab==='money'){title='Money';eyebrow=longDay(today())}
@@ -977,7 +995,7 @@ document.addEventListener('scroll',e=>{if(e.target&&e.target.id==='days'){if(Dat
 function renderNav(){
   $('#nav').hidden=false;
   const u=totalUnread();
-  const tabs=S.manager?[['schedule','Schedule',ICON.cal],['clients','Clients',ICON.book],['money','Money',ICON.money],['messages','Messages',ICON.chat],['team','Team',ICON.team]]:[['schedule','My jobs',ICON.cal],['messages','Messages',ICON.chat]];
+  const tabs=S.manager?[['schedule','Schedule',ICON.cal],['clients','Clients',ICON.book],['money','Money',ICON.money],['messages','Messages',ICON.chat],['team','Team',ICON.team]]:[['schedule','My jobs',ICON.cal],['workshop','Workshop',ICON.book],['messages','Messages',ICON.chat]];
   $('#nav-inner').innerHTML=tabs.filter(t=>FEATURE_MESSAGING||t[0]!=='messages').map(t=>'<button class="tab'+(S.tab===t[0]?' on':'')+'" data-act="tab" data-v="'+t[0]+'"'+(S.tab===t[0]?' aria-current="page"':'')+'>'+t[2]+t[1]+(t[0]==='messages'&&u?'<span class="badge">'+u+'</span>':'')+'</button>').join('');
 }
 const byStart=(a,b)=>(a.date+a.start).localeCompare(b.date+b.start);
@@ -1016,6 +1034,18 @@ function renderSchedule(){
     if(unit.length)h+='<div class="sec"><span class="k"></span><h2>At the unit</h2><span class="meta">'+unit.length+(unit.length===1?' job':' jobs')+'</span></div>'+unit.map(j=>card(j)).join('');
     if(mob.length)h+='<div class="sec"><span class="k m"></span><h2>Mobile</h2><span class="meta">'+mob.length+(mob.length===1?' job':' jobs')+'</span></div>'+mob.map(j=>card(j)).join('');
   }
+  $('#view').innerHTML=h;
+}
+function renderWorkshop(){
+  const t=today();
+  const all=S.jobs.filter(j=>j.type!=='mobile').concat(S.others||[]).filter(j=>j.status!=='cancelled'&&j.status!=='done'&&(j.date>=t||j.status==='in_progress')).sort(byStart);
+  let h='<p class="note" style="margin:0 0 4px">Every unit job that is booked or in progress, including your colleagues\'. Open one to take it over if you are picking it up from them.</p>';
+  if(S.othersOk===false)h+='<div class="banner">Other technicians\' jobs are not switched on yet. Ask the office to check the access rules.</div>';
+  const run=all.filter(j=>j.status==='in_progress'),rest=all.filter(j=>j.status!=='in_progress');
+  if(run.length){h+='<div class="sec"><h2>In progress</h2></div>';run.forEach(j=>{h+=card(j,{who:true})})}
+  let cur='';
+  rest.forEach(j=>{if(j.date!==cur){cur=j.date;h+='<div class="sec"><h2>'+esc(relDay(j.date))+'</h2></div>'}h+=card(j,{who:true})});
+  if(!all.length)h+='<div class="empty"><h3>No unit jobs</h3><p>Nothing is booked or in progress in the workshop right now.</p></div>';
   $('#view').innerHTML=h;
 }
 function renderMine(){
@@ -1069,12 +1099,13 @@ function renderMine(){
       h+='<button class="btn ghost" data-act="past-hide" style="align-self:flex-start">Hide the full list</button>';
     }
   }
-  h+='<p class="note">You only see jobs the office has given to you.</p><button class="btn ghost" data-act="signout" style="align-self:flex-start">Sign out of '+esc(S.email||'')+'</button>';
+  h+='<p class="note">My jobs shows the jobs given to you. The Workshop tab shows every unit job.</p><button class="btn ghost" data-act="signout" style="align-self:flex-start">Sign out of '+esc(S.email||'')+'</button>';
   $('#view').innerHTML=h;
 }
 
 /* ---------- detail sheet ---------- */
-function findJob(key){return S.jobs.find(j=>j.wid+'/'+j.id===key)}
+function findJob(key){return S.jobs.find(j=>j.wid+'/'+j.id===key)||(S.manager?null:(S.others||[]).find(j=>j.wid+'/'+j.id===key))}
+const isMine=j=>S.manager||j.wid===S.me;
 
 /* ---------- reminders ---------- */
 function reminderText(j){
@@ -1188,18 +1219,23 @@ window.addEventListener('popstate',()=>{
   syncBackGuard();
 });
 function openSheet(kind){S.sheet=kind;$('#sheet').hidden=false;document.body.style.overflow='hidden';syncBackGuard()}
-function closeSheet(){S.dupAck=null;S.sheet=null;S.openKey=null;S.confirmCancel=false;S.editing=null;S.confirmDel=false;S.clientEdit=null;S.confirmClientDel=false;S.prefill=null;S.viewClient=null;S.returnClient=null;S.cvFilter='all';S.returnSearch=false;S.sqLock=null;$('#sheet').hidden=true;syncBackGuard();$('#panel').innerHTML='';document.body.style.overflow=''}
+function closeSheet(){S.confirmTake=false;S.dupAck=null;S.sheet=null;S.openKey=null;S.confirmCancel=false;S.editing=null;S.confirmDel=false;S.clientEdit=null;S.confirmClientDel=false;S.prefill=null;S.viewClient=null;S.returnClient=null;S.cvFilter='all';S.returnSearch=false;S.sqLock=null;$('#sheet').hidden=true;syncBackGuard();$('#panel').innerHTML='';document.body.style.overflow=''}
 function renderDetail(){
   const j=findJob(S.openKey);
   if(!j){closeSheet();return}
   const st=j.status||'booked';
   const bal=Math.max(0,(Number(j.price)||0)-(Number(j.deposit)||0));
-  const canAct=S.manager||!S.readOnly;
+  const mine=isMine(j);const canAct=(S.manager||!S.readOnly)&&mine;
   let h='<div class="dhead gut"><div class="bar"><button class="linkbtn plain" data-act="close">'+ICON.back+esc(shortDay(j.date))+'</button>'+(canAct?'<button class="linkbtn" data-act="edit">Edit</button>':'')+'</div>'+
     '<div class="tags">'+typePill(j)+statusPill(j)+payPill(j)+'</div>'+
     '<h2>'+esc(j.customerName||'No customer name')+'</h2>'+
     ((j.reg||j.vehicle)?'<div class="dveh">'+(j.reg?'<span class="plate lg">'+esc(j.reg)+'</span>':'')+'<span>'+esc(vehFix(j.vehicle||''))+'</span></div>':'')+'</div>';
   h+='<div class="dbody gut">';
+  if(!mine&&st!=='cancelled'&&st!=='done'){
+    const who=jobTechName(j)||'the office';
+    h+=S.readOnly?'<div class="banner">This job is with '+esc(who)+'. You can see it but not change it.</div>':(S.confirmTake?'<div class="confirm"><p>Move this job from '+esc(who)+' to your list? Its progress and notes stay with it.</p><div class="two"><button class="btn ghost" data-act="take-no">Not now</button><button class="btn pri" data-act="take-yes">Take over</button></div></div>':'<div class="box"><span class="lab">With '+esc(who)+'</span><p class="note">Picking this up from them? It moves to your list and carries on from where it is.</p><button class="btn pri block" data-act="take-ask">Take over this job</button></div>');
+  }
+  if(mine&&j.tookOver)h+='<div class="banner">Taken over from '+esc(j.tookOver)+'.</div>';
   {const cl=st==='cancelled'?[]:clashesFor(Object.assign({},j,{techId:techIdOf(j)}),S.openKey);if(cl.length)h+='<div class="banner"><b>Time clash.</b> Overlaps with '+clashList(cl)+'.</div>'}
   h+='<div class="box"><div class="grid2"><div class="kv"><span class="lab">When</span><b>'+esc(shortDay(j.date))+'</b><span class="m">'+esc(j.start)+' – '+esc(endTime(j.start,j.duration))+'</span></div>'+
      '<div class="kv"><span class="lab">'+'Technician'+'</span>'+(jobTechName(j)?'<b style="display:flex;align-items:center;gap:8px">'+jobAv(j,'md')+esc(jobTechName(j))+'</b>':'<span class="pill p-need" style="align-self:flex-start">Needs a technician</span>')+'</div></div></div>';
@@ -1674,10 +1710,10 @@ async function addTech(){
   const ok=await write(async()=>{await tref.set({name:name.slice(0,60),phone:phone.slice(0,30),email:em,uid:'',createdAt:Date.now()});if(em)await S.db.doc('allow/'+em).set({techId:tref.id,name:name.slice(0,60),addedAt:Date.now()})},name+' added'+(em?' with app access':''));
   if(ok){const n2=$('#tech-name'),p2=$('#tech-phone'),e2=$('#tech-email');if(n2)n2.value='';if(p2)p2.value='';if(e2)e2.value=''}
 }
-async function moveJobs(list,toWid,t){
+async function moveJobs(list,toWid,t,extra){
   for(const j of list){
     const body=Object.assign({},j);delete body.id;delete body.wid;
-    body.assignee=toWid;body.techId=t.id;body.techName=t.name;body.updatedAt=Date.now();
+    body.assignee=toWid;body.techId=t.id;body.techName=t.name;body.updatedAt=Date.now();if(extra)Object.assign(body,extra);
     if(!await write(()=>jobsCol(toWid).doc(j.id).set(body)))return false;
     if(!await write(()=>jobsCol(j.wid).doc(j.id).delete()))return false;
   }
@@ -1934,6 +1970,14 @@ document.addEventListener('click',async ev=>{
   else if(a==='today'){S.day=today();S.centerDay=true;render()}
   else if(a==='type'){S.type=v;render()}
   else if(a==='open'){if(!findJob(v)){toast('That job is no longer on your list.');return}const rc=(S.sheet==='clientview')?S.viewClient:null;const rs=S.sheet==='search'||(S.sheet==='detail'&&S.returnSearch);S.viewClient=null;S.returnClient=rc;S.returnSearch=rs;S.openKey=v;S.confirmDel=false;S.confirmCancel=false;openSheet('detail');renderDetail();$('#panel').scrollTop=0}
+  else if(a==='take-ask'){S.confirmTake=true;renderDetail()}
+  else if(a==='take-no'){S.confirmTake=false;renderDetail()}
+  else if(a==='take-yes'){
+    const j=findJob(S.openKey);S.confirmTake=false;if(!j||isMine(j)||S.readOnly){renderDetail();return}
+    const me=techById(S.myTechId)||{id:S.myTechId||'',name:S.allowName||''};
+    const ok=await moveJobs([j],S.me,{id:me.id,name:me.name||S.allowName||''},{tookOver:jobTechName(j)||'the office',tookOverAt:Date.now()});
+    if(ok){closeSheet();S.tab='schedule';S.day=j.date<today()?today():j.date;toast('Job moved to your list');render()}
+  }
   else if(a==='close'){
     if(S.sheet==='detail'&&S.returnSearch){const lk=S.sqLock;closeSheet();S.sqLock=lk;openSheet('search');renderSearch();return}
     if(S.sheet==='detail'&&S.returnClient){const id=S.returnClient;closeSheet();S.viewClient=id;openSheet('clientview');renderClientView();return}
