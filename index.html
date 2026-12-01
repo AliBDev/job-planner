@@ -228,6 +228,7 @@ legend{font-family:var(--display);font-weight:600;font-size:13px;letter-spacing:
 .f label{font-size:13px;font-weight:500;color:var(--ink-2)}
 .f input,.f select,.f textarea{width:100%;font-size:16px;padding:11px 12px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);min-width:0}
 .f textarea{resize:vertical;line-height:1.45}
+.f input:not([type=checkbox]):not([type=radio]):not([type=date]):not([type=time]):not([type=hidden]),.f textarea{padding-right:48px} /* keeps text clear of the keyboard's round clear (x) button */
 .f input.mono{font-family:var(--mono)}
 .f input.regin{font-family:var(--display);font-weight:700;letter-spacing:.08em;background:var(--plate);color:var(--plate-ink);border-color:var(--plate-edge);text-transform:uppercase}
 .regrow{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr);gap:10px}
