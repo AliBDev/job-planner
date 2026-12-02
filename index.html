@@ -443,6 +443,7 @@ body.boardmode::before{background:#0B0F13}
 .b-bot{display:flex;gap:2vw;align-items:center;flex-wrap:wrap;color:var(--b-mute);font-size:clamp(12px,1vw,22px)}
 .b-live{display:inline-flex;align-items:center;gap:.5em}
 .b-live::before{content:"";width:.6em;height:.6em;border-radius:50%;background:var(--b-done)}
+.b-live.warn{color:var(--b-warn)}.b-live.warn::before{background:var(--b-warn)}
 .b-ctl{margin-left:auto;display:flex;gap:8px}
 .b-btn{background:transparent;border:1px solid var(--b-line);color:var(--b-mute);border-radius:999px;padding:8px 14px;font-size:14px}
 .b-btn:hover{color:var(--b-ink);border-color:var(--b-mute)}
@@ -548,7 +549,7 @@ body.boardmode::before{background:#0B0F13}
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,query,where,orderBy,limit,onSnapshot,getDoc,setDoc,updateDoc,deleteDoc,addDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,getDocFromServer,collection,doc,query,where,orderBy,limit,onSnapshot,getDoc,setDoc,updateDoc,deleteDoc,addDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 /* ---------- Firebase settings (safe to publish: access is controlled by the security rules) ---------- */
 const FIREBASE_CONFIG={
@@ -590,6 +591,7 @@ const snapOf=s=>({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()}))});
 function R(path){
   const r=doc(fs,path);
   return {id:r.id,path:path,
+    server:async()=>{try{await getDocFromServer(r);return true}catch(e){if(e&&e.code==='permission-denied')return true;throw mapErr(e,'read')}}, /* asks the server itself, not the local copy: a refusal still proves it is reachable */
     get:async()=>{try{const s=await getDoc(r);return {exists:s.exists(),data:()=>s.data()}}catch(e){throw mapErr(e,'read')}},
     set:d=>wrap(setDoc(r,d)),update:d=>wrap(updateDoc(r,d)),delete:()=>wrap(deleteDoc(r))};
 }
@@ -1939,7 +1941,7 @@ function renderBoard(force){
     '<div class="b-sum"><span><b>'+next.length+'</b> to do</span><span><b>'+prog.length+'</b> in progress</span><span><b>'+done.length+'</b> completed</span></div>'+
     '<div class="b-clock" id="b-clock">'+clockHTML(now)+'</div></header>'+
     '<div class="b-grid">'+col(isToday?'Up next':'Booked',next,'next',isToday?'Nothing waiting. New unit jobs appear here as soon as they are booked.':'No unit jobs booked for this day.')+col('In progress',prog,'prog',isToday?'No cars being worked on right now.':'Nothing in progress.')+col('Completed',done,'done',isToday?'Nothing finished yet today.':'Nothing completed.')+'</div>'+
-    '<footer class="b-bot"><button class="b-abtn" data-act="board-ahead" aria-haspopup="dialog" title="See the coming jobs">'+tmrTxt+'<i aria-hidden="true">&rsaquo;</i></button>'+(off?'<span class="b-off">Offline</span>':'<span class="b-live">Live · last change '+(S.lastSync?hhmm(S.lastSync):'--:--')+'</span>')+
+    '<footer class="b-bot"><button class="b-abtn" data-act="board-ahead" aria-haspopup="dialog" title="See the coming jobs">'+tmrTxt+'<i aria-hidden="true">&rsaquo;</i></button>'+(off?'<span class="b-off" id="b-live">Offline'+(S.hbAt?' · last connected '+hhmm(S.hbAt):'')+'</span>':'<span class="b-live'+((S.hbFail||0)>0?' warn':'')+'" id="b-live">'+liveText()+'</span>')+
     '<span class="b-ctl"><button class="b-btn" data-act="board-priv">'+(priv?'Show names':'Hide names')+'</button><button class="b-btn" data-act="board-lock">Hide screen</button><button class="b-btn" data-act="board-full">Full screen</button>'+(S.unit?'':'<button class="b-btn" data-act="board-exit">Back to app</button>')+'</span></footer>'+aheadH;
   {const na=el.querySelector('.b-alist');if(na&&S.bAhead&&S.bAhead.sc)na.scrollTop=S.bAhead.sc;}
   S.bScroll=S.bScroll||{};
@@ -1960,6 +1962,28 @@ function boardOverflow(){
 }
 /* the unit screen hides itself after 2 minutes with nobody touching it (or on 'Hide screen') */
 const BOARD_IDLE_MS=120000;
+/* connection check: every minute the unit screen asks the server itself whether it can be reached (live updates alone can't tell a quiet board from a dead connection) */
+function liveText(){
+  if((S.hbFail||0)>0)return 'Connection unsteady · last OK '+(S.hbAt?hhmm(S.hbAt):'--:--');
+  return 'Live · '+(S.hbAt?'checked '+hhmm(S.hbAt)+' · ':'')+'last change '+(S.lastSync?hhmm(S.lastSync):'--:--');
+}
+function paintLive(){const el=document.getElementById('b-live');if(!el||el.classList.contains('b-off'))return;el.textContent=liveText();el.classList.toggle('warn',(S.hbFail||0)>0)}
+async function heartbeat(){
+  if(S.mode!=='board'||!S.ready||!S.email||S.hbBusy||Date.now()-(S.hbTry||0)<55000)return;
+  S.hbBusy=true;S.hbTry=Date.now();let ok=false;
+  try{await Promise.race([DB.doc('allow/'+S.email).server(),new Promise((_,rej)=>setTimeout(()=>rej(new Error('slow')),15000))]);ok=true}catch(e){}
+  S.hbBusy=false;
+  if(ok){
+    const wasDown=(S.hbFail||0)>=5; /* down for 5 minutes or more: start afresh so no live connection is left stale */
+    S.hbAt=Date.now();S.hbFail=0;
+    if(wasDown){location.reload();return}
+    if(S.offline){S.offline=false;renderBoard(true)}else paintLive();
+  }else{
+    S.hbFail=(S.hbFail||0)+1;
+    if(S.hbFail>=3&&!S.offline){S.offline=true;renderBoard(true)}else paintLive();
+  }
+}
+setInterval(heartbeat,15000);
 function closeAhead(){S.bAhead=null;clearTimeout(S.bAheadT);renderBoard(true)}
 function aheadTimer(){clearTimeout(S.bAheadT);S.bAheadT=setTimeout(()=>{if(S.bAhead)closeAhead()},90000)} /* the panel closes itself after 90 seconds untouched */
 document.addEventListener('keydown',ev=>{if(S.mode!=='board'||!S.bAhead)return;
