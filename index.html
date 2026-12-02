@@ -1874,13 +1874,13 @@ function renderBoard(force){
     {const n0=new Date();S.bMin=n0.getHours()*60+n0.getMinutes()}
     if(S.saverList&&S.saverList.length){ /* screensaver of car photos (assets/screensaver/images.json) */
       if(el.querySelector('.b-saver'))return; /* already running: don't restart it every minute */
-      el.innerHTML='<button class="b-splash b-saver" data-act="board-unlock" aria-label="Show the unit jobs"><div class="sv"><img class="bg" alt=""><img class="fg" alt=""></div><div class="sv"><img class="bg" alt=""><img class="fg" alt=""></div><span class="b-sbrand"><img src="assets/logo-tv.png" alt="Custom Remaps UK"></span><span class="b-clock b-sclk" id="b-clock">'+clockHTML(new Date())+'</span><span class="b-shint">Touch the screen or press OK to show today\'s jobs</span></button>';
+      el.innerHTML='<button class="b-splash b-saver" data-act="board-unlock" aria-label="Show the unit jobs"><div class="sv"><img class="bg" alt=""><img class="fg" alt=""></div><div class="sv"><img class="bg" alt=""><img class="fg" alt=""></div><span class="b-sbrand"><img src="assets/logo-tv.png" alt="Custom Remaps UK"></span><span class="b-clock b-sclk" id="b-clock">'+clockHTML(new Date())+'</span></button>';
       S.sIdx=Math.floor(Math.random()*S.saverList.length);
       saverShow(el.querySelector('.sv'),S.saverList[S.sIdx],()=>{});
       const sb=el.querySelector('.b-splash');if(sb){try{sb.focus({preventScroll:true})}catch(e){}}
       return;
     }
-    el.innerHTML='<button class="b-splash" data-act="board-unlock" aria-label="Show the unit jobs"><img class="b-slogo" src="assets/logo-tv.png" alt="Custom Remaps UK"><span class="b-clock" id="b-clock">'+clockHTML(new Date())+'</span><span class="b-shint">Touch the screen or press OK to show today\'s jobs</span></button>';
+    el.innerHTML='<button class="b-splash" data-act="board-unlock" aria-label="Show the unit jobs"><img class="b-slogo" src="assets/logo-tv.png" alt="Custom Remaps UK"><span class="b-clock" id="b-clock">'+clockHTML(new Date())+'</span></button>';
     {const sb=el.querySelector('.b-splash');if(sb&&!el.contains(document.activeElement)){try{sb.focus({preventScroll:true})}catch(e){}}}
     return;
   }
