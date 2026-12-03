@@ -1312,7 +1312,7 @@ function renderForm(){
   h+='<form id="jobform" class="jobform gut" novalidate>';
   h+='<div class="seg" role="radiogroup" aria-label="Job type"><label class="uni"><input type="radio" name="type" id="f-type-unit" value="unit"'+(mob?'':' checked')+'><span>At the unit</span></label><label class="mob"><input type="radio" name="type" id="f-type-mobile" value="mobile"'+(mob?' checked':'')+'><span>Mobile</span></label></div>';
   h+='<fieldset><legend>When and who</legend><div class="grid2"><div class="f"><label for="f-date">Date</label><input type="date" id="f-date" name="date" value="'+esc(j.date)+'" required></div><div class="f"><label for="f-start">Start</label><input type="time" id="f-start" name="start" class="mono" value="'+esc(j.start)+'" required></div></div>'+
-     '<div class="grid2"><div class="f"><label for="f-duration">Length</label><select id="f-duration" name="duration">'+durOpts+'</select></div>'+(S.manager?'<div class="f"><label for="f-assignee">Technician</label><select id="f-assignee" name="assignee">'+crewOpts+'</select>'+(S.techs.length?'':'<span class="note" style="font-size:12px">Add technicians in the Team tab.</span>')+'</div>':'<div class="f"><span class="lab" style="padding-top:2px">Technician</span><input type="hidden" name="assignee" value=""><span style="padding:11px 0;font-weight:600">You</span></div>')+'</div>'+
+     '<div class="grid2"><div class="f"><label for="f-duration">Length</label><select id="f-duration" name="duration">'+durOpts+'</select></div>'+(S.manager?'<div class="f"><label for="f-assignee">Technician</label><select id="f-assignee" name="assignee">'+crewOpts+'</select>'+(S.techs.length?'':'<span class="note" style="font-size:12px">Add technicians in the Team tab.</span>')+'</div>':'<div class="f"><span class="lab" style="padding-top:2px">Technician</span><input type="hidden" name="assignee" value=""><span id="f-you" style="padding:11px 0;font-weight:600">'+((!S.editing&&!mob)?'Office will assign it':'You')+'</span></div>')+'</div>'+
      '<input type="hidden" id="f-bay" name="bay" value="'+esc(j.bay||'')+'"></fieldset>';
   h+='<div class="banner" id="f-clash" role="status" hidden></div>';
   h+='<fieldset><legend>Customer and vehicle</legend><input type="hidden" name="clientId" id="f-clientId" value="'+esc(linkedC?linkedC.id:'')+'"><div id="f-lookup">'+lookupHTML(linkedC)+'</div><div class="f"><label for="f-customerName">Customer name (optional)</label><input id="f-customerName" name="customerName" autocapitalize="words" value="'+esc(j.customerName||'')+'" autocomplete="off"></div>'+
@@ -1377,7 +1377,7 @@ function showSugg(q){
   const list=suggFor(q);
   box.innerHTML=list.length?list.map(c=>'<button type="button" data-act="pick-client" data-v="'+esc(c.id)+'"><span class="sn"><b>'+esc(c.name)+'</b><span>'+esc([firstLine(c.address),c.phone].filter(Boolean).join(' · '))+'</span></span>'+(c.price?'<span class="price">'+money(c.price)+'</span>':'')+'</button>').join(''):(String(q||'').trim()?'<span class="note">No saved client matches. Fill in the details below.</span>':'');
 }
-function applyType(mob){const b=$('#bay-wrap');if(b)b.hidden=mob;const aw=$('#addr-wrap');if(aw)aw.hidden=!mob;const l=$('#addr-label');if(l)l.textContent=mob?'Garage and address':'Customer address (optional)'}
+function applyType(mob){const y=$('#f-you');if(y)y.textContent=(S.manager||S.editing||mob)?'You':'Office will assign it';const b=$('#bay-wrap');if(b)b.hidden=mob;const aw=$('#addr-wrap');if(aw)aw.hidden=!mob;const l=$('#addr-label');if(l)l.textContent=mob?'Garage and address':'Customer address (optional)'}
 function fillFromClient(c){
   const f=$('#jobform');if(!f)return;const E=f.elements;
   E.customerName.value=c.name||'';E.phone.value=c.phone||'';E.address.value=c.address||'';
@@ -1414,7 +1414,8 @@ function updateLeft(){const f=$('#jobform');if(!f)return;const pmr=$('#pm-row');
 async function submitForm(f){
   const v=n=>String(f.elements[n].value||'').trim();
   const old=S.editing;
-  const techId=v('assignee');const tech=techById(techId);const wid=S.manager?((tech&&tech.uid)||''):S.me;
+  const techId=v('assignee');const tech=techById(techId);const unassign=!S.manager&&!old&&f.elements.type.value!=='mobile'; /* a technician logging a unit job: it goes to the office unassigned (mobile jobs stay with the technician) */
+  const wid=S.manager?((tech&&tech.uid)||''):(unassign?'':S.me);
   const data={type:f.elements.type.value==='mobile'?'mobile':'unit',date:v('date'),start:v('start'),duration:Number(v('duration'))||60,
     bay:v('bay'),address:(f.elements.type.value!=='mobile'&&!old)?'':v('address'),customerName:v('customerName'),phone:v('phone'),reg:v('reg').toUpperCase(),vehicle:v('vehicle'),
     service:v('service'),description:v('description'),price:f.elements.paid.value==='free'?0:num(v('price')),deposit:f.elements.paid.value==='free'?0:num(v('deposit')),paid:f.elements.paid.value==='yes',noCharge:f.elements.paid.value==='free',payMethod:f.elements.paid.value==='yes'?(f.elements.payMethod.value||''):'',notes:v('notes'),
@@ -1438,7 +1439,7 @@ async function submitForm(f){
   let ok=await write(()=>ref.set(data));
   if(ok&&old&&(old.wid||'')!==wid){ok=await write(()=>jobsCol(old.wid).doc(old.id).delete())}
   if(btn)btn.disabled=false;
-  if(ok){toast(old?'Job updated':(tech?'Job saved for '+tech.name:'Job saved'));
+  if(ok){toast(old?'Job updated':(unassign?'Job logged. The office will assign it.':(tech?'Job saved for '+tech.name:'Job saved')));
     S.day=data.date;if(!S.manager)S.centerDay=true;
     if(old){S.editing=null;S.openKey=wid+'/'+ref.id;S.sheet='detail';renderDetail()}else closeSheet();
     render();
