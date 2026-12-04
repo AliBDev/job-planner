@@ -524,6 +524,8 @@ body.boardmode::before{background:#0B0F13}
 .res{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .res .nm{flex:1;min-width:0;font-size:14px}
 
+.sk{height:92px;border-radius:14px;background:var(--surface);border:1px solid var(--line);margin-bottom:10px}
+@media (prefers-reduced-motion: no-preference){.sk{animation:skp 1.4s ease-in-out infinite}@keyframes skp{50%{opacity:.55}}}
 .state{padding:40px 4px;display:flex;flex-direction:column;gap:10px}
 .state h2{margin:0;font-family:var(--display);font-size:22px}
 .state p{margin:0;color:var(--muted);max-width:48ch}
@@ -547,6 +549,9 @@ body.boardmode::before{background:#0B0F13}
 <nav class="nav gut" id="nav" aria-label="Sections"><div class="inner" id="nav-inner"></div></nav>
 <div class="sheet" id="sheet" hidden><div class="sheet-back" data-act="close"></div><div class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Job"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
+<script>/* paint the app frame at once on repeat visits, before the Firebase code has downloaded */
+try{var _r=localStorage.getItem('cr:role');if(_r&&_r!=='unit'&&location.hash!=='#board'){document.getElementById('top-inner').innerHTML='<img class="brand" src="assets/logo-app.png" alt="Custom Remaps UK"><div class="toprow"><div><div class="eyebrow">Custom Remaps</div><h1>&nbsp;</h1></div></div>';document.getElementById('view').innerHTML='<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>'}}catch(e){}
+</script>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -785,19 +790,39 @@ function startManager(){
   },onErr);
 }
 async function startWorker(){
-  let al=null,cs=null,csErr=false;
   const ref=S.db.doc('crew/'+S.me);
-  await Promise.all([
-    S.db.doc('allow/'+S.email).get().then(s=>{al=s.exists?s.data():null},()=>{}),
-    ref.get().then(s=>{cs=s},()=>{csErr=true})
-  ]);
-  if(!al){noAccessView();return false}
+  const fetchAll=()=>{let al=null,cs=null,csErr=false;
+    return Promise.all([
+      S.db.doc('allow/'+S.email).get().then(s=>{al=s.exists?s.data():null},()=>{}),
+      ref.get().then(s=>{cs=s},()=>{csErr=true})
+    ]).then(()=>({al,cs,csErr}))};
+  /* keep the technician's own crew record in step with their access details */
+  const syncCrew=async(al,cs,csErr)=>{
+    try{if(csErr)throw new Error('read');
+      if(!cs.exists)await ref.set({email:S.email,techId:al.techId||'',name:al.name||'',joinedAt:Date.now()});
+      else if((cs.data()||{}).techId!==(al.techId||''))await ref.update({email:S.email,techId:al.techId||'',name:al.name||''});
+    }catch(e){S.readOnly=true}
+  };
+  const keep=al=>{try{localStorage.setItem('cr:al',JSON.stringify({uid:S.me,email:S.email,al:{name:al.name||'',techId:al.techId||'',role:al.role||''}}))}catch(e){}};
+  /* repeat visit: start from the saved access details at once, then confirm them in the background */
+  let cached=null;try{const c=JSON.parse(localStorage.getItem('cr:al')||'null');if(c&&c.uid===S.me&&c.email===S.email&&c.al)cached=c.al}catch(e){}
+  let al,cs,csErr;
+  if(cached){
+    al=cached;
+    fetchAll().then(r=>{
+      if(!r.al){try{localStorage.removeItem('cr:al');localStorage.removeItem('cr:role')}catch(e){}location.reload();return}
+      keep(r.al);
+      if((r.al.role||'')!==(cached.role||'')||(r.al.techId||'')!==(cached.techId||'')){location.reload();return}
+      if(r.al.role!=='unit'){S.allowName=r.al.name||'';syncCrew(r.al,r.cs,r.csErr).then(()=>render())}
+    });
+  }else{
+    ({al,cs,csErr}=await fetchAll());
+    if(!al){noAccessView();return false}
+    keep(al);
+  }
   S.allowName=al.name||'';
   if(al.role==='unit'){S.unit=true;startManager();return true} /* the workshop TV: board only, read only */
-  try{const s=cs;if(csErr)throw new Error('read');
-    if(!s.exists)await ref.set({email:S.email,techId:al.techId||'',name:al.name||'',joinedAt:Date.now()});
-    else if((s.data()||{}).techId!==(al.techId||''))await ref.update({email:S.email,techId:al.techId||'',name:al.name||''});
-  }catch(e){S.readOnly=true}
+  if(!cached)await syncCrew(al,cs,csErr);
   S.myTechId=al.techId||'';subJobs(S.me,S.me);subDM(S.me);subTeam();subOthers();
   /* technicians can look up saved clients when booking a job (read only). Until the rules allow it this quietly stays empty. */
   S.subs.clients=S.db.collection('board/main/clients').onSnapshot(snap=>{
@@ -1010,10 +1035,23 @@ document.addEventListener('scroll',e=>{if(e.target&&e.target.id==='days'){if(Dat
     if(!t||!t.matches||!t.matches('input,textarea,select')||!t.closest('#panel'))return;
     setTimeout(()=>{try{t.scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}},350)});
 })();
+const tabsFor=m=>m?[['schedule','Schedule',ICON.cal],['clients','Clients',ICON.book],['money','Money',ICON.money],['messages','Messages',ICON.chat],['team','Team',ICON.team]]:[['schedule','My jobs',ICON.cal],['workshop','Workshop',ICON.book],['messages','Messages',ICON.chat]];
+/* start-up frame: on repeat visits show the header, tab bar and grey placeholders instead of a "loading" message */
+function showSkeleton(){
+  let r='';try{r=localStorage.getItem('cr:role')||''}catch(e){}
+  if(!r||r==='unit'||location.hash==='#board'){showState('Loading','Getting your jobs…');return}
+  const m=r==='manager',tabs=tabsFor(m).filter(t=>FEATURE_MESSAGING||t[0]!=='messages');
+  let cur='schedule';try{const t=sessionStorage.getItem('cr:tab');if(t&&tabs.some(x=>x[0]===t))cur=t}catch(e){}
+  const ct=tabs.find(x=>x[0]===cur)||tabs[0];
+  $('#top-inner').innerHTML='<img class="brand" src="assets/logo-app.png" alt="Custom Remaps UK"><div class="toprow"><div><div class="eyebrow">Custom Remaps</div><h1>'+esc(ct[1])+'</h1></div></div>';
+  $('#view').innerHTML='<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>';
+  $('#nav-inner').innerHTML=tabs.map(t=>'<button class="tab'+(t[0]===cur?' on':'')+'" tabindex="-1">'+t[2]+t[1]+'</button>').join('');
+  $('#nav').hidden=false;$('#fab').hidden=true;
+}
 function renderNav(){
   $('#nav').hidden=false;
   const u=totalUnread();
-  const tabs=S.manager?[['schedule','Schedule',ICON.cal],['clients','Clients',ICON.book],['money','Money',ICON.money],['messages','Messages',ICON.chat],['team','Team',ICON.team]]:[['schedule','My jobs',ICON.cal],['workshop','Workshop',ICON.book],['messages','Messages',ICON.chat]];
+  const tabs=tabsFor(S.manager);
   $('#nav-inner').innerHTML=tabs.filter(t=>FEATURE_MESSAGING||t[0]!=='messages').map(t=>'<button class="tab'+(S.tab===t[0]?' on':'')+'" data-act="tab" data-v="'+t[0]+'"'+(S.tab===t[0]?' aria-current="page"':'')+'>'+t[2]+t[1]+(t[0]==='messages'&&u?'<span class="badge">'+u+'</span>':'')+'</button>').join('');
 }
 const byStart=(a,b)=>(a.date+a.start).localeCompare(b.date+b.start);
@@ -2372,7 +2410,7 @@ function backupNudge(){
 
 /* ---------- boot ---------- */
 async function boot(){
-  showState('Loading','Getting your jobs…');
+  showSkeleton();
   if(FB.isLink()){
     let em=null;try{em=localStorage.getItem('emailForSignIn')}catch(e){}
     if(em){try{await FB.finishLink(em)}catch(e){toast('That sign-in link has expired or was already used. Ask for a new one.');try{history.replaceState(null,'',location.pathname)}catch(x){}}}
@@ -2380,9 +2418,9 @@ async function boot(){
   }
   let started=false;
   FB.onAuth(async u=>{
-    if(!u){if(!FB.isLink())signInView();return}
+    if(!u){try{localStorage.removeItem('cr:role');localStorage.removeItem('cr:al')}catch(e){}if(!FB.isLink())signInView();return}
     if(started)return;started=true;
-    showState('Loading','Getting your jobs…');
+    if(!$('#view .sk'))showSkeleton();
     const user=FB.makeUser(u);
     S.db=FB.db;S.user=user;S.me=u.uid;S.email=user.email;
     S.manager=await user.isOwner();S.googleName=u.displayName||'';
@@ -2390,6 +2428,7 @@ async function boot(){
       if(sig!==last)FB.saveProfile(u).then(()=>{try{localStorage.setItem('profSig',sig)}catch(e){}},()=>{})}
     if(S.manager){restoreTab();S.ready=true;startManager();backupNudge()}
     else{const ok=await startWorker();if(!ok)return;restoreTab();S.ready=true}
+    try{localStorage.setItem('cr:role',S.manager?'manager':S.unit?'unit':'tech')}catch(e){}
     setBoard(location.hash==='#board');
     if(!S.unit)maybeSurprise();
   });
