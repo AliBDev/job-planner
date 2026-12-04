@@ -489,7 +489,6 @@ body.boardmode::before{background:#0B0F13}
 .b-saver .b-sclk{right:clamp(20px,3vw,80px);bottom:clamp(20px,3vw,80px);font-size:clamp(30px,3.6vw,90px)}
 .b-saver .b-shint{left:0;right:0;bottom:clamp(8px,1vw,26px);text-align:center;font-size:clamp(12px,1vw,24px);color:rgba(255,255,255,.6)}
 @media (prefers-reduced-motion: no-preference){.b-saver .sv.on .fg{animation:kb 14s linear forwards}@keyframes kb{from{transform:scale(1)}to{transform:scale(1.07)}}}
-.b-slogo{display:block;height:clamp(80px,12vw,300px);width:auto;max-width:80%}
 .b-shint{color:var(--b-mute);font-size:clamp(16px,1.6vw,40px)}
 .b-msg{max-width:560px;display:flex;flex-direction:column;gap:14px;padding-block:10vh}
 .b-msg h1{margin:0;font-family:var(--display);font-size:32px}
@@ -1878,14 +1877,14 @@ function renderBoard(force){
   if(S.bLocked){ /* privacy screen: no job data is drawn while locked */
     {const n0=new Date();S.bMin=n0.getHours()*60+n0.getMinutes()}
     if(S.saverList&&S.saverList.length){ /* screensaver of car photos (assets/screensaver/images.json) */
-      if(el.querySelector('.b-saver'))return; /* already running: don't restart it every minute */
+      if(el.querySelector('.b-saver .sv'))return; /* already running: don't restart it every minute */
       el.innerHTML='<button class="b-splash b-saver" data-act="board-unlock" aria-label="Show the unit jobs"><div class="sv"><img class="bg" alt=""><img class="fg" alt=""></div><div class="sv"><img class="bg" alt=""><img class="fg" alt=""></div><span class="b-sbrand"><img src="assets/logo-tv.png" alt="Custom Remaps UK"></span><span class="b-clock b-sclk" id="b-clock">'+clockHTML(new Date())+'</span><span class="b-cdate b-sdate" id="b-cdate">'+esc(clockDate(new Date()))+'</span></button>';
       S.sIdx=Math.floor(Math.random()*S.saverList.length);
       saverShow(el.querySelector('.sv'),S.saverList[S.sIdx],()=>{});
       const sb=el.querySelector('.b-splash');if(sb){try{sb.focus({preventScroll:true})}catch(e){}}
       return;
     }
-    el.innerHTML='<button class="b-splash" data-act="board-unlock" aria-label="Show the unit jobs"><img class="b-slogo" src="assets/logo-tv.png" alt="Custom Remaps UK"><span class="b-clock" id="b-clock">'+clockHTML(new Date())+'</span></button>';
+    el.innerHTML='<button class="b-splash b-saver" data-act="board-unlock" aria-label="Show the unit jobs"><span class="b-sbrand"><img src="assets/logo-tv.png" alt="Custom Remaps UK"></span><span class="b-clock b-sclk" id="b-clock">'+clockHTML(new Date())+'</span><span class="b-cdate b-sdate" id="b-cdate">'+esc(clockDate(new Date()))+'</span></button>';
     {const sb=el.querySelector('.b-splash');if(sb&&!el.contains(document.activeElement)){try{sb.focus({preventScroll:true})}catch(e){}}}
     return;
   }
@@ -1978,7 +1977,7 @@ async function loadSaver(){
     const list=(Array.isArray(l)?l:[]).filter(x=>typeof x==='string'&&/^[\w .()-]+\.(jpe?g|png|webp)$/i.test(x)).map(x=>'assets/screensaver/'+encodeURIComponent(x).replace(/%20/g,' '));
     for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]]}
     S.saverList=list;
-    if(S.mode==='board'&&S.bLocked&&list.length){const el=$('#board');if(el&&!el.querySelector('.b-saver'))renderBoard(true)}
+    if(S.mode==='board'&&S.bLocked&&list.length){const el=$('#board');if(el&&!el.querySelector('.b-saver .sv'))renderBoard(true)}
   }catch(e){S.saverList=[]}
 }
 /* put a photo on a layer: landscape fills the screen; portrait is shown whole over a blurred copy of itself */
