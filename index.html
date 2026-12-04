@@ -406,7 +406,6 @@ body.boardmode::before{background:#0B0F13}
 .b-today{color:#111111;background:#F5C518;border-color:#F5C518;font-weight:700}
 .b-sum{display:flex;gap:2vw;flex-wrap:wrap;margin-left:auto;font-size:clamp(14px,1.3vw,30px);color:var(--b-mute)}
 .b-sum b{color:var(--b-ink);font-family:var(--mono);font-weight:600}
-.b-clockw{display:flex;flex-direction:column;align-items:flex-start;gap:clamp(4px,.5vw,12px)}
 .b-cdate{color:var(--b-mute);font-size:clamp(12px,1.05vw,26px);letter-spacing:.02em;line-height:1}
 .b-saver .b-sdate{position:absolute;z-index:2;right:clamp(20px,3vw,80px);bottom:clamp(10px,1.4vw,40px);color:#E8EDF1;text-shadow:0 1px 6px rgba(0,0,0,.7)}
 .b-saver .b-sclk{bottom:clamp(36px,4.6vw,120px)!important}
@@ -1886,7 +1885,7 @@ function renderBoard(force){
       const sb=el.querySelector('.b-splash');if(sb){try{sb.focus({preventScroll:true})}catch(e){}}
       return;
     }
-    el.innerHTML='<button class="b-splash" data-act="board-unlock" aria-label="Show the unit jobs"><img class="b-slogo" src="assets/logo-tv.png" alt="Custom Remaps UK"><span class="b-clock" id="b-clock">'+clockHTML(new Date())+'</span><span class="b-cdate" id="b-cdate">'+esc(clockDate(new Date()))+'</span></button>';
+    el.innerHTML='<button class="b-splash" data-act="board-unlock" aria-label="Show the unit jobs"><img class="b-slogo" src="assets/logo-tv.png" alt="Custom Remaps UK"><span class="b-clock" id="b-clock">'+clockHTML(new Date())+'</span></button>';
     {const sb=el.querySelector('.b-splash');if(sb&&!el.contains(document.activeElement)){try{sb.focus({preventScroll:true})}catch(e){}}}
     return;
   }
@@ -1943,7 +1942,7 @@ function renderBoard(force){
     '<header class="b-top"><img class="b-logo" src="assets/logo-tv.png" alt="Custom Remaps UK"><div><div class="b-eyebrow">Unit jobs'+(isToday?'':' · viewing another day')+'</div><h1>'+esc(longDay(t))+'</h1></div>'+
     '<div class="b-days"><button class="b-btn" data-act="board-day" data-v="-1" aria-label="Previous day">&lsaquo;</button><label class="sr" for="b-date">Choose a day</label><input type="date" id="b-date" class="b-date" value="'+esc(t)+'"><button class="b-btn" data-act="board-day" data-v="1" aria-label="Next day">&rsaquo;</button>'+(isToday?'':'<button class="b-btn b-today" data-act="board-day" data-v="today">Back to today</button>')+'</div>'+
     '<div class="b-sum"><span><b>'+next.length+'</b> to do</span><span><b>'+prog.length+'</b> in progress</span><span><b>'+done.length+'</b> completed</span></div>'+
-    '<div class="b-clockw"><div class="b-clock" id="b-clock">'+clockHTML(now)+'</div><div class="b-cdate" id="b-cdate">'+esc(clockDate(now))+'</div></div></header>'+
+    '<div class="b-clock" id="b-clock">'+clockHTML(now)+'</div></header>'+
     '<div class="b-grid">'+col(isToday?'Up next':'Booked',next,'next',isToday?'Nothing waiting. New unit jobs appear here as soon as they are booked.':'No unit jobs booked for this day.')+col('In progress',prog,'prog',isToday?'No cars being worked on right now.':'Nothing in progress.')+col('Completed',done,'done',isToday?'Nothing finished yet today.':'Nothing completed.')+'</div>'+
     '<footer class="b-bot"><button class="b-abtn" data-act="board-ahead" aria-haspopup="dialog" title="See the coming jobs">'+tmrTxt+'<i aria-hidden="true">&rsaquo;</i></button>'+(off?'<span class="b-off">Offline</span>':'<span class="b-live">Live · last change '+(S.lastSync?hhmm(S.lastSync):'--:--')+'</span>')+
     '<span class="b-ctl"><button class="b-btn" data-act="board-priv">'+(priv?'Show names':'Hide names')+'</button><button class="b-btn" data-act="board-lock">Hide screen</button><button class="b-btn" data-act="board-full">Full screen</button>'+(S.unit?'':'<button class="b-btn" data-act="board-exit">Back to app</button>')+'</span></footer>'+aheadH;
