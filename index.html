@@ -573,6 +573,8 @@ const FEATURE_UNIT_SCREEN=true;
 /* Messaging (Messages tab, Team chat, direct messages and the message buttons) is switched off for now. Set to true to bring it back. */
 const FEATURE_MESSAGING=false;
 /* Reg lookup: address of the Cloudflare Worker in /worker (see worker/README.md). Leave empty to hide the Look up button. */
+/* Google Drive backup button: paste the OAuth client ID from Google Cloud here (it is not a secret). While it is empty the button stays hidden. */
+const DRIVE_CLIENT_ID='';
 const DVLA_LOOKUP_URL='https://custom-remaps-dvla.customremaps.workers.dev';
 const EMAIL_RE=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const APP_URL=location.origin+location.pathname;
@@ -2135,6 +2137,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='tech-email-cancel'){S.editEmail=null;render()}
   else if(a==='tech-email-save'){await saveTechEmail(v)}
   else if(a==='backup'){downloadBackup()}
+  else if(a==='backup-drive'){backupToDrive()}
   else if(a==='import-no'){S.importData=null;render()}
   else if(a==='import-yes'){await runImport()}
   else if(a==='dup-ack'){const f=$('#clientform')||$('#jobform');const n=$('#c-name')||$('#f-customerName');if(!f||!n)return;S.dupAck=normName(n.value);if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))}
@@ -2361,16 +2364,19 @@ async function saveTechEmail(id){
 }
 
 /* ---------- backup ---------- */
+const agoDays=t=>{const d=Math.floor((Date.now()-t)/864e5);return d<=0?'today':d===1?'yesterday':d+' days ago'};
 function backupHTML(){
+  if(DRIVE_CLIENT_ID)loadGis().catch(()=>{});
   const l=Number(store('lastBackup')||0);const d=l?Math.floor((Date.now()-l)/864e5):null;
   let h='<div class="box"><span class="lab">Backup</span><p class="note">'+(l?'Last downloaded '+(d===0?'today':d===1?'yesterday':d+' days ago')+' on this device.':'No backup downloaded on this device yet.')+
     ' The file holds every job, client and technician, plus recent messages. Keep it somewhere safe, such as Google Drive.</p>'+
-    '<div class="remind"><button class="btn soft" data-act="backup">Download backup</button><label class="btn ghost" for="import-file" style="cursor:pointer">Import a backup</label><input type="file" id="import-file" accept=".json,application/json" hidden></div>';
+    (DRIVE_CLIENT_ID?'<p class="note">'+(Number(store('lastDrive')||0)?'Last saved to Google Drive '+agoDays(Number(store('lastDrive')))+'.':'Not saved to Google Drive from this device yet.')+'</p>':'')+
+    '<div class="remind">'+(DRIVE_CLIENT_ID?'<button class="btn pri" data-act="backup-drive">Save to Google Drive</button>':'')+'<button class="btn soft" data-act="backup">Download backup</button><label class="btn ghost" for="import-file" style="cursor:pointer">Import a backup</label><input type="file" id="import-file" accept=".json,application/json" hidden></div>';
   if(S.importData){const c=S.importData.counts;
     h+='<div class="confirm"><p>Import '+c.jobs+' jobs, '+c.clients+' clients, '+c.techs+' technicians and '+c.msgs+' messages from '+esc(S.importData.name)+'? Records with the same ID are replaced; nothing else is deleted.</p><div class="two"><button class="btn ghost" data-act="import-no">Cancel</button><button class="btn pri" data-act="import-yes">Import</button></div></div>'}
   return h+'</div>';
 }
-function downloadBackup(){
+function buildBackup(){
   const strip=o=>{const b=Object.assign({},o);delete b.id;delete b.wid;return b};const docs={};
   S.jobs.forEach(j=>{docs[(j.wid?'crew/'+j.wid+'/jobs/':'board/main/jobs/')+j.id]=strip(j)});
   S.clients.forEach(c=>{docs['board/main/clients/'+c.id]=strip(c)});
@@ -2378,11 +2384,59 @@ function downloadBackup(){
   S.crew.forEach(c=>{docs['crew/'+c.id]=strip(c)});
   S.team.forEach(m=>{docs['team/chat/msgs/'+m.id]=strip(m)});
   Object.keys(S.dm).forEach(w=>(S.dm[w]||[]).forEach(m=>{docs['crew/'+w+'/msgs/'+m.id]=strip(m)}));
-  const out={app:'custom-remaps-job-planner',version:1,exportedAt:new Date().toISOString(),docs:docs};
+  return {app:'custom-remaps-job-planner',version:1,exportedAt:new Date().toISOString(),docs:docs};
+}
+function downloadBackup(){
+  const out=buildBackup();
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));
   a.download='job-planner-backup-'+today()+'.json';document.body.appendChild(a);a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
   store('lastBackup',String(Date.now()));toast('Backup downloaded.');render();
+}
+/* ---- save the backup straight into Google Drive (folder 'Custom Remaps backups'; the app can only see files it made itself) ---- */
+let gisP=null;
+function loadGis(){
+  if(window.google&&google.accounts&&google.accounts.oauth2)return Promise.resolve();
+  if(!gisP)gisP=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=res;sc.onerror=()=>{gisP=null;rej(new Error('gis'))};document.head.appendChild(sc)});
+  return gisP;
+}
+function driveToken(){
+  return new Promise((res,rej)=>{
+    const tc=google.accounts.oauth2.initTokenClient({client_id:DRIVE_CLIENT_ID,scope:'https://www.googleapis.com/auth/drive.file',
+      callback:r=>r&&r.access_token?res(r.access_token):rej(new Error((r&&r.error)||'denied')),
+      error_callback:e=>rej(new Error((e&&e.type)||'popup'))});
+    tc.requestAccessToken({prompt:''});
+  });
+}
+async function driveCall(tok,url,opt){
+  opt=opt||{};const h=Object.assign({Authorization:'Bearer '+tok},opt.headers||{});
+  const r=await fetch(url,Object.assign({},opt,{headers:h}));
+  if(!r.ok)throw new Error('drive '+r.status);return r.json();
+}
+async function driveFolder(tok){
+  const q=encodeURIComponent("name='Custom Remaps backups' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+  const l=await driveCall(tok,'https://www.googleapis.com/drive/v3/files?q='+q+'&fields=files(id)&spaces=drive');
+  if(l.files&&l.files.length)return l.files[0].id;
+  const c=await driveCall(tok,'https://www.googleapis.com/drive/v3/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Custom Remaps backups',mimeType:'application/vnd.google-apps.folder'})});
+  return c.id;
+}
+async function backupToDrive(){
+  if(!DRIVE_CLIENT_ID||S.driveBusy)return;
+  if(!(window.google&&google.accounts&&google.accounts.oauth2)){loadGis().catch(()=>{});toast('Getting ready. Try again in a moment.');return}
+  S.driveBusy=true;
+  try{
+    const tok=await driveToken();toast('Saving to Google Drive…');
+    const folder=await driveFolder(tok);
+    const t=new Date(),pad=n=>String(n).padStart(2,'0');
+    const name='job-planner-backup-'+today()+'-'+pad(t.getHours())+pad(t.getMinutes())+'.json';
+    const b='crb'+Date.now();
+    const body='--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name:name,parents:[folder]})+
+      '\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify(buildBackup(),null,1)+'\r\n--'+b+'--';
+    await driveCall(tok,'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:body});
+    store('lastBackup',String(Date.now()));store('lastDrive',String(Date.now()));
+    toast('Backup saved to Google Drive.');
+  }catch(e){toast(/denied|popup|access_denied/.test(String(e&&e.message))?'Google Drive wasn\'t connected. Nothing was saved.':'Couldn\'t save to Google Drive. Try again, or download the backup instead.')}
+  S.driveBusy=false;render();
 }
 async function readImport(file){
   try{
@@ -2392,7 +2446,7 @@ async function readImport(file){
     const entries=Object.entries(j.docs).filter(e=>typeof e[0]==='string'&&e[0].split('/').length%2===0&&ok.test(e[0])&&e[1]&&typeof e[1]==='object');
     if(!entries.length)throw new Error('empty');
     const counts={jobs:0,clients:0,techs:0,msgs:0};
-    entries.forEach(e=>{const p=e[0];if(/\/jobs\//.test(p))counts.jobs++;else if(/\/clients\//.test(p))counts.clients++;else if(/\/techs\//.test(p))counts.techs++;else if(/\/msgs\//.test(p))counts.msgs++});
+    entries.forEach(e=>{const p=e[0];if(/\/jobs\//.test(p))counts.jobs++;else if(/^board\/main\/clients\/[^/]+$/.test(p))counts.clients++;else if(/\/techs\//.test(p))counts.techs++;else if(/\/msgs\//.test(p))counts.msgs++});
     S.importData={name:file.name,entries:entries,counts:counts};render();
   }catch(e){toast('That file isn\'t a Job Planner backup.')}
 }
