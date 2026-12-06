@@ -38,6 +38,34 @@ const job = { customerName: 'Adam VW', reg: 'AB12CDE', date: '2026-12-07', start
   t = mk();
   await handle('t1', 'j3', null, Object.assign({}, job, { createdBy: 'm1', updatedBy: 't1' }), t.deps);
   assert.deepStrictEqual(t.sent, []);
+  // manager books a job for t1: tech told; other managers only if they chose it; never the manager himself
+  prefs.f.events = { managerBooked: true }; prefs.m1.events = { managerBooked: true };
+  prefs.m1 = Object.assign({ tokens: { a: 'tokM' } }, prefs.m1);
+  t = mk();
+  await handle('t1', 'j9', null, Object.assign({}, job, { techName: 'Dan', createdBy: 'm1', updatedBy: 'm1' }), t.deps);
+  assert.deepStrictEqual(t.sent.map(s => [s[0], s[1]]).sort(), [['f', 'managerBooked'], ['t1', 'assigned']]);
+  assert.match(t.sent.find(s => s[0] === 'f')[3], / booked Adam VW \(AB12CDE\), Mon 7 Dec, 09:30 for Dan$/);
+  // booked at the unit by anyone: only people who chose it, never the booker; one notification each even if two options match
+  prefs.f.events = { unitBooked: true, booked: true }; prefs.m1.events = { unitBooked: true };
+  t = mk();
+  await handle('', 'j8', null, Object.assign({}, job, { type: 'unit', createdBy: 't1', updatedBy: 't1' }), t.deps);   // technician books at the unit
+  assert.deepStrictEqual(t.sent.map(s => s[0]).sort(), ['f', 'm1']);                                                  // f has two matching options: one message
+  assert.match(t.sent.find(s => s[0] === 'm1')[3], /^Dan booked Adam VW \(AB12CDE\), Mon 7 Dec, 09:30 at the unit$/);
+  t = mk();
+  await handle('', 'j8', null, Object.assign({}, job, { type: 'unit', createdBy: 'm1', updatedBy: 'm1' }), t.deps);   // a manager books at the unit
+  assert.deepStrictEqual(t.sent.map(s => s[0]), ['f']);                                                               // not m1, who booked it
+  t = mk();
+  await handle('', 'j8', null, Object.assign({}, job, { type: 'unit', createdBy: 'unit' }), t.deps);                  // unit screen
+  assert.ok(t.sent.some(s => s[0] === 'm1' && /booked at the unit$/.test(s[3])));
+  t = mk();
+  await handle('', 'j8', null, Object.assign({}, job, { type: 'mobile', createdBy: 't1', updatedBy: 't1' }), t.deps); // mobile job: not "at the unit"
+  assert.ok(!t.sent.some(s => s[0] === 'm1'));
+  delete prefs.f.events; delete prefs.m1.events;
+  // default: nobody has chosen managerBooked, so no manager is told
+  delete prefs.f.events; delete prefs.m1.events;
+  t = mk();
+  await handle('t1', 'j9', null, Object.assign({}, job, { createdBy: 'm1', updatedBy: 'm1' }), t.deps);
+  assert.deepStrictEqual(t.sent.map(s => s[1]), ['assigned']);
   // status change by tech
   t = mk();
   await handle('t1', 'j1', job, Object.assign({}, job, { status: 'in_progress', updatedBy: 't1', statusBy: 't1' }), t.deps);
