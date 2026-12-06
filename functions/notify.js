@@ -19,12 +19,11 @@ function niceDate(iso) {
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return DAY[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()];
 }
+/* Second line of every notification: the reg and when, e.g. "AB12 CDE, Mon 7 Dec 09:30". */
 function describe(j) {
-  const who = String(j.customerName || '').trim();
   const reg = String(j.reg || '').trim();
-  const head = who && reg ? who + ' (' + reg + ')' : who || reg || 'a job';
-  const when = [niceDate(j.date), j.start].filter(Boolean).join(', ');
-  return when ? head + ', ' + when : head;
+  const when = [niceDate(j.date), j.start].filter(Boolean).join(' ');
+  return [reg, when].filter(Boolean).join(', ');
 }
 const shortName = j => String(j.customerName || j.reg || 'Job').trim();
 
@@ -42,29 +41,29 @@ function plan(ownerUid, jobId, before, after, writer) {
   const id = (ownerUid || '') + '/' + jobId;
   const url = APP_URL + '#job=' + encodeURIComponent(id);
   const what = describe(after);
+  const name = shortName(after);
   const by = writer.name || 'A technician';
-  const said = (verb) => writer.unit ? what + ' ' + verb + ' at the unit' : by + ' ' + verb + ' ' + what;
   const add = (to, event, title, body) => out.push({ to, event, title, body, tag: id + ':' + event, url });
 
   if (!before) {
-    if (ownerUid && !writer.unit && writer.uid !== ownerUid) add({ tech: ownerUid }, 'assigned', 'New job for you', what);
+    if (ownerUid && !writer.unit && writer.uid !== ownerUid) add({ tech: ownerUid }, 'assigned', 'New job: ' + name, what);
     const genuine = after.createdBy === 'unit' || (after.createdBy && after.createdBy === after.updatedBy);
-    if (genuine && (writer.unit || !writer.isManager)) add({ managers: 'booked' }, 'booked', 'Job booked', said('booked'));
+    if (genuine && (writer.unit || !writer.isManager)) add({ managers: 'booked' }, 'booked', (writer.unit ? 'Unit' : by) + ' booked: ' + name, what);
     if (genuine && writer.isManager && !writer.unit) {
-      const to = after.techName ? ' for ' + after.techName : '';
-      add({ managers: 'managerBooked', except: writer.uid }, 'managerBooked', 'Job booked by ' + by, by + ' booked ' + what + to);
+      add({ managers: 'managerBooked', except: writer.uid }, 'managerBooked', by + ' booked: ' + name, what + (after.techName ? ', for ' + after.techName : ''));
     }
     if (genuine && after.type === 'unit') {
-      add({ managers: 'unitBooked', except: writer.uid }, 'unitBooked', 'Booked at the unit', writer.unit ? what + ' booked at the unit' : by + ' booked ' + what + ' at the unit');
+      add({ managers: 'unitBooked', except: writer.uid }, 'unitBooked', (writer.unit ? 'Booked at unit' : by + ' booked at unit') + ': ' + name, what);
     }
     return out;
   }
   if (writer.isManager) return out;
+  const who = writer.unit ? 'Unit' : by;
   if (before.status !== after.status) {
-    const label = STATUS[after.status] || String(after.status || '');
-    add({ managers: 'status' }, 'status', label + ': ' + shortName(after), writer.unit ? what + ' marked as ' + label.toLowerCase() + ' at the unit' : by + ' marked ' + what + ' as ' + label.toLowerCase());
+    const label = (STATUS[after.status] || String(after.status || '')).toLowerCase();
+    add({ managers: 'status' }, 'status', who + ': ' + name + ' ' + label, what);
   }
-  if (!before.paid && after.paid) add({ managers: 'paid' }, 'paid', 'Paid: ' + shortName(after), by + ' marked ' + what + ' as paid');
+  if (!before.paid && after.paid) add({ managers: 'paid' }, 'paid', who + ': ' + name + ' paid', what);
   return out;
 }
 

@@ -4,6 +4,7 @@ const FAISAL = Object.keys(DEFAULTS)[0];            // the manager who hears abo
 const OTHER = MANAGERS.find(m => m !== FAISAL);     // a manager with nothing on by default
 const users = { m1: OTHER, f: FAISAL, t1: 'tech1@x.com', t2: 'tech2@x.com' };
 const names = { t1: 'Dan', t2: 'Sam' };
+const OTHER_NAME = require('./notify').MANAGER_NAMES[OTHER];
 const prefs = { f: { tokens: { a: 'tokF' } }, m1: { tokens: { a: 'tokM' } }, t1: { tokens: { a: 'tok1' } }, t2: { tokens: { a: 'tok2' }, events: { assigned: false } } };
 function mk(over) {
   const sent = [];
@@ -19,17 +20,17 @@ const job = { customerName: 'Adam VW', reg: 'AB12CDE', date: '2026-12-07', start
   // manager gives t1 a job: only t1 told, nobody else
   await handle('t1', 'j1', null, Object.assign({}, job, { createdBy: 'm1', updatedBy: 'm1' }), t.deps);
   assert.deepStrictEqual(t.sent.map(s => [s[0], s[1]]), [['t1', 'assigned']]);
-  assert.match(t.sent[0][3], /Adam VW \(AB12CDE\), Mon 7 Dec, 09:30/);
+  assert.deepStrictEqual([t.sent[0][2], t.sent[0][3]], ['New job: Adam VW', 'AB12CDE, Mon 7 Dec 09:30']);
   // tech books own job: Faisal told (not Ali: default off), tech not told
   t = mk();
   await handle('t1', 'j1', null, Object.assign({}, job, { createdBy: 't1', updatedBy: 't1' }), t.deps);
   assert.deepStrictEqual(t.sent.map(s => [s[0], s[1]]), [['f', 'booked']]);
-  assert.match(t.sent[0][3], /^Dan booked/);
+  assert.deepStrictEqual([t.sent[0][2], t.sent[0][3]], ['Dan booked: Adam VW', 'AB12CDE, Mon 7 Dec 09:30']);
   // tech logs unassigned unit job (board/main/jobs): Faisal told
   t = mk();
   await handle('', 'j2', null, Object.assign({}, job, { createdBy: 't2', updatedBy: 't2' }), t.deps);
   assert.deepStrictEqual(t.sent.map(s => s[1]), ['booked']);
-  assert.match(t.sent[0][3], /^Sam booked/);
+  assert.strictEqual(t.sent[0][2], 'Sam booked: Adam VW');
   // manager moves a job to a tech (creation by someone else, createdBy differs): tech told, no 'booked'
   t = mk();
   await handle('t2', 'j3', null, Object.assign({}, job, { createdBy: 't1', updatedBy: 'm1' }), t.deps);
@@ -44,19 +45,19 @@ const job = { customerName: 'Adam VW', reg: 'AB12CDE', date: '2026-12-07', start
   t = mk();
   await handle('t1', 'j9', null, Object.assign({}, job, { techName: 'Dan', createdBy: 'm1', updatedBy: 'm1' }), t.deps);
   assert.deepStrictEqual(t.sent.map(s => [s[0], s[1]]).sort(), [['f', 'managerBooked'], ['t1', 'assigned']]);
-  assert.match(t.sent.find(s => s[0] === 'f')[3], / booked Adam VW \(AB12CDE\), Mon 7 Dec, 09:30 for Dan$/);
+  assert.deepStrictEqual(t.sent.find(s => s[0] === 'f').slice(2), [OTHER_NAME + ' booked: Adam VW', 'AB12CDE, Mon 7 Dec 09:30, for Dan']);
   // booked at the unit by anyone: only people who chose it, never the booker; one notification each even if two options match
   prefs.f.events = { unitBooked: true, booked: true }; prefs.m1.events = { unitBooked: true };
   t = mk();
   await handle('', 'j8', null, Object.assign({}, job, { type: 'unit', createdBy: 't1', updatedBy: 't1' }), t.deps);   // technician books at the unit
   assert.deepStrictEqual(t.sent.map(s => s[0]).sort(), ['f', 'm1']);                                                  // f has two matching options: one message
-  assert.match(t.sent.find(s => s[0] === 'm1')[3], /^Dan booked Adam VW \(AB12CDE\), Mon 7 Dec, 09:30 at the unit$/);
+  assert.strictEqual(t.sent.find(s => s[0] === 'm1')[2], 'Dan booked at unit: Adam VW');
   t = mk();
   await handle('', 'j8', null, Object.assign({}, job, { type: 'unit', createdBy: 'm1', updatedBy: 'm1' }), t.deps);   // a manager books at the unit
   assert.deepStrictEqual(t.sent.map(s => s[0]), ['f']);                                                               // not m1, who booked it
   t = mk();
   await handle('', 'j8', null, Object.assign({}, job, { type: 'unit', createdBy: 'unit' }), t.deps);                  // unit screen
-  assert.ok(t.sent.some(s => s[0] === 'm1' && /booked at the unit$/.test(s[3])));
+  assert.ok(t.sent.some(s => s[0] === 'm1' && s[2] === 'Booked at unit: Adam VW'));
   t = mk();
   await handle('', 'j8', null, Object.assign({}, job, { type: 'mobile', createdBy: 't1', updatedBy: 't1' }), t.deps); // mobile job: not "at the unit"
   assert.ok(!t.sent.some(s => s[0] === 'm1'));
@@ -69,7 +70,7 @@ const job = { customerName: 'Adam VW', reg: 'AB12CDE', date: '2026-12-07', start
   // status change by tech
   t = mk();
   await handle('t1', 'j1', job, Object.assign({}, job, { status: 'in_progress', updatedBy: 't1', statusBy: 't1' }), t.deps);
-  assert.deepStrictEqual(t.sent.map(s => [s[0], s[1], s[2]]), [['f', 'status', 'In progress: Adam VW']]);
+  assert.deepStrictEqual(t.sent.map(s => [s[0], s[1], s[2]]), [['f', 'status', 'Dan: Adam VW in progress']]);
   // status change by a manager: nothing
   t = mk();
   await handle('t1', 'j1', job, Object.assign({}, job, { status: 'done', updatedBy: 'm1' }), t.deps);
@@ -85,15 +86,15 @@ const job = { customerName: 'Adam VW', reg: 'AB12CDE', date: '2026-12-07', start
   // unit screen status change
   t = mk();
   await handle('', 'j2', job, Object.assign({}, job, { status: 'done', statusBy: 'unit', updatedBy: 't1' }), t.deps);
-  assert.match(t.sent[0][3], /^Adam VW \(AB12CDE\), Mon 7 Dec, 09:30 marked as done at the unit$/);
+  assert.strictEqual(t.sent[0][2], 'Unit: Adam VW done');
   // stale statusBy:'unit' but tech changed it (statusBy now tech): attributed to tech
   t = mk();
   await handle('t1', 'j1', Object.assign({}, job, { statusBy: 'unit' }), Object.assign({}, job, { status: 'done', updatedBy: 't1', statusBy: 't1' }), t.deps);
-  assert.match(t.sent[0][3], /^Dan marked/);
+  assert.strictEqual(t.sent[0][2], 'Dan: Adam VW done');
   // unit screen booking
   t = mk();
   await handle('', 'j4', null, Object.assign({}, job, { createdBy: 'unit' }), t.deps);
-  assert.match(t.sent[0][3], /^Adam VW \(AB12CDE\), Mon 7 Dec, 09:30 booked at the unit$/);
+  assert.strictEqual(t.sent[0][2], 'Unit booked: Adam VW');
   // unrelated edits and unknown writers send nothing
   t = mk();
   await handle('t1', 'j1', job, Object.assign({}, job, { notes: 'x', updatedBy: 't1' }), t.deps);
