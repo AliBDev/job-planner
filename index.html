@@ -840,14 +840,14 @@ async function startWorker(){
 
 /* ---------- morning surprise clip ---------- */
 /* A short clip for one technician, shown on their first open of a day before the cut-off hour.
-   match: words that must all appear in their name (the name set up for them in the app, or their Google name).
+   email: the sign-in email of that technician.
    CLIPS: the video files (in /assets). CLIP_ADMIN: the only login that gets the control card on the Team tab. Set on:false to remove the feature. */
-/* match: the clip is for the technician whose name contains ALL words of any one list below (he now goes by Aboudy in the app). */
-const SURPRISE={on:true,match:[['abdul','majeed'],['aboudy']],key:'morningClipSeen',againKey:'morningClipAgain'};
+/* email: the clip is for the technician who signs in with this email (renaming him in the app doesn't matter). label: what the control card calls him. */
+const SURPRISE={on:true,email:'aboudycruk@gmail.com',label:'Aboudy',key:'morningClipSeen',againKey:'morningClipAgain'};
 const CLIPS=[{id:'meme1',file:'assets/morning-clip.mp4',label:'Work meme'}];
 const CLIP_ADMIN=['abhatti89@gmail.com'];
 const CLIP_DEFAULT={on:true,until:12,days:[0,1,2,3,4,5,6],pick:'meme1',again:0};
-const clipName=n=>{n=String(n||'').toLowerCase();return SURPRISE.match.some(ws=>ws.every(w=>n.includes(w)))};
+const clipIsHim=e=>String(e||'').trim().toLowerCase()===SURPRISE.email;
 const clipCfg=()=>Object.assign({},CLIP_DEFAULT,S.clipCfg||{});
 const clipFor=(cfg,d)=>cfg.pick==='rotate'&&CLIPS.length>1?CLIPS[Math.floor(d.getTime()/864e5)%CLIPS.length]:(CLIPS.find(c=>c.id===cfg.pick)||CLIPS[0]);
 function playClip(file,opts){
@@ -864,8 +864,7 @@ function playClip(file,opts){
 }
 async function maybeSurprise(){
   if(!SURPRISE.on||S.manager||!S.ready||document.getElementById('surprise'))return;
-  const nm=((S.allowName||'')+' '+(S.googleName||'')).toLowerCase();
-  if(!clipName(nm))return;
+  if(!clipIsHim(S.email))return;
   try{const s=await S.db.doc('allow/'+S.email).get();if(s.exists)S.allowClip=(s.data()||{}).clip||null}catch(e){} /* pick up the latest settings, else use what we had */
   const cfg=Object.assign({},CLIP_DEFAULT,S.allowClip||{});
   if(!cfg.on||document.getElementById('surprise'))return;
@@ -884,7 +883,7 @@ async function maybeSurprise(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')maybeSurprise()});
 /* the control card (Team tab, CLIP_ADMIN only) */
-function clipTech(){return S.techs.find(x=>x.email&&clipName(x.name))}
+function clipTech(){return S.techs.find(x=>clipIsHim(x.email))}
 function ensureClipCfg(em){
   if(S.clipEm===em)return;S.clipEm=em;
   S.db.doc('allow/'+em).get().then(s=>{S.clipCfg=s.exists?((s.data()||{}).clip||{}):{};S.clipLoaded=true;if(S.tab==='team')render()},()=>{S.clipLoaded='err'});
@@ -897,7 +896,7 @@ function clipCardHTML(){
   const fmt=ms=>ms?new Date(ms).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
   const last=cr.clipShownAt?'Last shown '+fmt(cr.clipShownAt)+(cr.clipPlayedAt&&cr.clipPlayedAt>=cr.clipShownAt?' · he pressed play':' · he did not press play'):'Not shown yet';
   const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  let h='<div class="box" id="clipcard"><span class="lab">Morning clip for '+esc(t.name)+'</span><p class="note">Only you can see this. It plays once, on his first open of the day. '+(S.clipLoaded==='err'?'Could not load the settings.':esc(last))+'</p>';
+  let h='<div class="box" id="clipcard"><span class="lab">Morning clip for '+esc(SURPRISE.label)+'</span><p class="note">Only you can see this. It plays once, on his first open of the day. '+(S.clipLoaded==='err'?'Could not load the settings.':esc(last))+'</p>';
   h+='<div class="presets"><button type="button" class="preset'+(c.on?' on':'')+'" data-act="clip-on" aria-pressed="'+(c.on?'true':'false')+'">'+(c.on?'On':'Off')+'</button></div>';
   h+='<div class="f"><span class="lab">Days</span><div class="presets">'+[1,2,3,4,5,6,0].map(d=>'<button type="button" class="preset'+(c.days.includes(d)?' on':'')+'" data-act="clip-day" data-v="'+d+'" aria-pressed="'+(c.days.includes(d)?'true':'false')+'">'+DN[d]+'</button>').join('')+'</div></div>';
   h+='<div class="grid2"><div class="f"><label for="clip-until">Only before</label><select id="clip-until">'+[8,9,10,11,12,13,14,15,16,17,18].map(n=>'<option value="'+n+'"'+(c.until===n?' selected':'')+'>'+String(n).padStart(2,'0')+':00</option>').join('')+'</select></div>';
