@@ -21,7 +21,7 @@ Faisal has all three on by default. The other managers start with all three off 
      allow read, write: if request.auth != null && request.auth.uid == uid && (isManager() || allowed());
    }
    ```
-4. **Deploy the function** (needs the Blaze plan, already on). On a computer with Node 20 or newer:
+4. **Deploy the function** (needs the Blaze plan, already on). On a computer with Node 22 or newer:
    ```
    npm install -g firebase-tools
    firebase login
