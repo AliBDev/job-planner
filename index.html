@@ -2379,7 +2379,7 @@ async function saveTechEmail(id){
 /* ---- Push notifications (Firebase Cloud Messaging) ----
    Each phone registers a token in push/{uid}; a Cloud Function (functions/) sends the notifications.
    Managers choose which technician activity they hear about. Defaults must match functions/notify.js. */
-const PUSH_MGR=[['booked','A technician books a job'],['status','A technician changes a job\'s status'],['paid','A technician marks a job as paid']];
+const PUSH_MGR=[['booked','A technician books a job'],['managerBooked','Another manager books a job'],['unitBooked','Anyone books a job at the unit'],['status','A technician changes a job\'s status'],['paid','A technician marks a job as paid']];
 const PUSH_TECH=[['assigned','A job is given to you']];
 const PUSH_DEFAULTS={'faisalcruk@gmail.com':{booked:true,status:true,paid:true}};
 const PUSH_SDK='https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js';

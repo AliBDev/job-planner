@@ -7,6 +7,8 @@ The app registers each phone with Firebase Cloud Messaging. A Cloud Function in 
 |---|---|
 | A job is given to a technician by someone else | That technician (they can switch it off) |
 | A technician (or the workshop screen) books a job | Managers who have "books a job" on |
+| Another manager books a job (never the person who booked it) | Managers who have "Another manager books a job" on. Off for everyone until they choose it |
+| Anyone books a unit job (technician, manager or the workshop screen; never the person who booked it) | Managers who have "Anyone books a job at the unit" on. Off for everyone until they choose it |
 | A technician changes a job's status (booked, in progress, done, cancelled) | Managers who have "changes a job's status" on |
 | A technician marks a job as paid | Managers who have "marks a job as paid" on |
 
