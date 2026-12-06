@@ -1285,6 +1285,8 @@ window.addEventListener('popstate',()=>{
 });
 function openSheet(kind){S.sheet=kind;$('#sheet').hidden=false;document.body.style.overflow='hidden';syncBackGuard()}
 function closeSheet(){watchPhotos('');S.confirmTake=false;S.dupAck=null;S.sheet=null;S.openKey=null;S.confirmCancel=false;S.editing=null;S.confirmDel=false;S.clientEdit=null;S.confirmClientDel=false;S.prefill=null;S.viewClient=null;S.returnClient=null;S.cvFilter='all';S.returnSearch=false;S.sqLock=null;$('#sheet').hidden=true;syncBackGuard();$('#panel').innerHTML='';document.body.style.overflow=''}
+/* after a confirm box appears at the bottom of the job sheet, scroll so all of it is visible */
+function showConfirm(){requestAnimationFrame(()=>{const c=document.querySelector('#panel .confirm');if(c)c.scrollIntoView({block:'nearest',behavior:'smooth'})})}
 function renderDetail(){
   const j=findJob(S.openKey);
   if(!j){closeSheet();return}
@@ -2106,7 +2108,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='photo-del'){S.phDel=true;showPhoto(S.phView)}
   else if(a==='photo-del-no'){S.phDel=false;showPhoto(S.phView)}
   else if(a==='photo-del-yes'){const id=S.phView,cid=S.phCid;closePhoto();if(id&&cid)await write(()=>S.db.collection('board/main/clients/'+cid+'/photos').doc(id).delete(),'Photo deleted')}
-  else if(a==='take-ask'){S.confirmTake=true;renderDetail()}
+  else if(a==='take-ask'){S.confirmTake=true;renderDetail();showConfirm()}
   else if(a==='take-no'){S.confirmTake=false;renderDetail()}
   else if(a==='take-yes'){
     const j=findJob(S.openKey);S.confirmTake=false;if(!j||isMine(j)||S.readOnly){renderDetail();return}
@@ -2132,7 +2134,7 @@ document.addEventListener('click',async ev=>{
     if(S.sheet==='detail')renderDetail();
   }
   else if(a==='paid'){const j=findJob(S.openKey);if(!j)return;await write(()=>jobsCol(j.wid).doc(j.id).update({paid:!j.paid,noCharge:false,updatedAt:Date.now(),updatedBy:S.me}),j.paid?'Marked not paid':'Marked as paid')}
-  else if(a==='del'){S.confirmDel=true;renderDetail()}
+  else if(a==='del'){S.confirmDel=true;renderDetail();showConfirm()}
   else if(a==='del-no'){S.confirmDel=false;renderDetail()}
   else if(a==='gsignin'){el.disabled=true;try{await FB.google()}catch(e){el.disabled=false;toast(e&&e.code==='auth/popup-closed-by-user'?'Sign-in was cancelled.':'Google sign-in didn\'t work here. Try the email link instead.')}}
   else if(a==='past-show'){S.showPast=true;S.pastN=30;S.pastReady=!!S.pastAll;loadAllPast();render()}
@@ -2159,7 +2161,7 @@ document.addEventListener('click',async ev=>{
     if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))}
   else if(a==='dup-open'){const c=S.clients.find(x=>x.id===v);if(!c)return;closeSheet();S.viewClient=v;openSheet('clientview');renderClientView()}
   else if(a==='reg-lookup'){await regLookup()}
-  else if(a==='cancel-ask'){S.confirmCancel=true;renderDetail()}
+  else if(a==='cancel-ask'){S.confirmCancel=true;renderDetail();showConfirm()}
   else if(a==='cancel-no'){S.confirmCancel=false;renderDetail()}
   else if(a==='copymsg'){const j=findJob(S.openKey);if(!j)return;try{await navigator.clipboard.writeText(reminderText(j));toast('Message copied. Paste it into a text or WhatsApp.')}catch(e){toast('Copy failed. Use the Text or WhatsApp button instead.')}}
   else if(a==='tw'){const n=Number(v);S.tw=n===0?null:addDays(S.tw||weekStart(today()),n);render()}
