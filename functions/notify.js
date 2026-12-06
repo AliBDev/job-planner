@@ -39,19 +39,20 @@ function plan(ownerUid, jobId, before, after, writer) {
   const id = (ownerUid || '') + '/' + jobId;
   const url = APP_URL + '#job=' + encodeURIComponent(id);
   const what = describe(after);
-  const by = writer.unit ? 'The workshop screen' : (writer.name || 'A technician');
+  const by = writer.name || 'A technician';
+  const said = (verb) => writer.unit ? what + ' ' + verb + ' at the unit' : by + ' ' + verb + ' ' + what;
   const add = (to, event, title, body) => out.push({ to, event, title, body, tag: id + ':' + event, url });
 
   if (!before) {
     if (ownerUid && !writer.unit && writer.uid !== ownerUid) add({ tech: ownerUid }, 'assigned', 'New job for you', what);
     const genuine = after.createdBy === 'unit' || (after.createdBy && after.createdBy === after.updatedBy);
-    if (genuine && (writer.unit || !writer.isManager)) add({ managers: 'booked' }, 'booked', 'Job booked', by + ' booked ' + what);
+    if (genuine && (writer.unit || !writer.isManager)) add({ managers: 'booked' }, 'booked', 'Job booked', said('booked'));
     return out;
   }
   if (writer.isManager) return out;
   if (before.status !== after.status) {
     const label = STATUS[after.status] || String(after.status || '');
-    add({ managers: 'status' }, 'status', label + ': ' + shortName(after), by + ' marked ' + what + ' as ' + label.toLowerCase());
+    add({ managers: 'status' }, 'status', label + ': ' + shortName(after), writer.unit ? what + ' marked as ' + label.toLowerCase() + ' at the unit' : by + ' marked ' + what + ' as ' + label.toLowerCase());
   }
   if (!before.paid && after.paid) add({ managers: 'paid' }, 'paid', 'Paid: ' + shortName(after), by + ' marked ' + what + ' as paid');
   return out;
