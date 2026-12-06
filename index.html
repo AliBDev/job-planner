@@ -842,10 +842,12 @@ async function startWorker(){
 /* A short clip for one technician, shown on their first open of a day before the cut-off hour.
    match: words that must all appear in their name (the name set up for them in the app, or their Google name).
    CLIPS: the video files (in /assets). CLIP_ADMIN: the only login that gets the control card on the Team tab. Set on:false to remove the feature. */
-const SURPRISE={on:true,match:['abdul','majeed'],key:'morningClipSeen',againKey:'morningClipAgain'};
+/* match: the clip is for the technician whose name contains ALL words of any one list below (he now goes by Aboudy in the app). */
+const SURPRISE={on:true,match:[['abdul','majeed'],['aboudy']],key:'morningClipSeen',againKey:'morningClipAgain'};
 const CLIPS=[{id:'meme1',file:'assets/morning-clip.mp4',label:'Work meme'}];
 const CLIP_ADMIN=['abhatti89@gmail.com'];
 const CLIP_DEFAULT={on:true,until:12,days:[0,1,2,3,4,5,6],pick:'meme1',again:0};
+const clipName=n=>{n=String(n||'').toLowerCase();return SURPRISE.match.some(ws=>ws.every(w=>n.includes(w)))};
 const clipCfg=()=>Object.assign({},CLIP_DEFAULT,S.clipCfg||{});
 const clipFor=(cfg,d)=>cfg.pick==='rotate'&&CLIPS.length>1?CLIPS[Math.floor(d.getTime()/864e5)%CLIPS.length]:(CLIPS.find(c=>c.id===cfg.pick)||CLIPS[0]);
 function playClip(file,opts){
@@ -863,7 +865,7 @@ function playClip(file,opts){
 async function maybeSurprise(){
   if(!SURPRISE.on||S.manager||!S.ready||document.getElementById('surprise'))return;
   const nm=((S.allowName||'')+' '+(S.googleName||'')).toLowerCase();
-  if(!SURPRISE.match.every(w=>nm.includes(w)))return;
+  if(!clipName(nm))return;
   try{const s=await S.db.doc('allow/'+S.email).get();if(s.exists)S.allowClip=(s.data()||{}).clip||null}catch(e){} /* pick up the latest settings, else use what we had */
   const cfg=Object.assign({},CLIP_DEFAULT,S.allowClip||{});
   if(!cfg.on||document.getElementById('surprise'))return;
@@ -882,7 +884,7 @@ async function maybeSurprise(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')maybeSurprise()});
 /* the control card (Team tab, CLIP_ADMIN only) */
-function clipTech(){return S.techs.find(x=>x.email&&SURPRISE.match.every(w=>String(x.name||'').toLowerCase().includes(w)))}
+function clipTech(){return S.techs.find(x=>x.email&&clipName(x.name))}
 function ensureClipCfg(em){
   if(S.clipEm===em)return;S.clipEm=em;
   S.db.doc('allow/'+em).get().then(s=>{S.clipCfg=s.exists?((s.data()||{}).clip||{}):{};S.clipLoaded=true;if(S.tab==='team')render()},()=>{S.clipLoaded='err'});
