@@ -555,7 +555,7 @@ try{var _r=localStorage.getItem('cr:role');if(_r&&_r!=='unit'&&location.hash!=='
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,query,where,orderBy,limit,onSnapshot,getDoc,setDoc,updateDoc,deleteDoc,addDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,query,where,orderBy,limit,onSnapshot,getDoc,setDoc,updateDoc,deleteDoc,addDoc,writeBatch,deleteField} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 /* ---------- Firebase settings (safe to publish: access is controlled by the security rules) ---------- */
 const FIREBASE_CONFIG={
@@ -575,6 +575,8 @@ const FEATURE_MESSAGING=false;
 /* Reg lookup: address of the Cloudflare Worker in /worker (see worker/README.md). Leave empty to hide the Look up button. */
 /* Google Drive backup button: paste the OAuth client ID from Google Cloud here (it is not a secret). While it is empty the button stays hidden. */
 const DRIVE_CLIENT_ID='455965997923-q2fh7c35hiirv0a196cskov72i3ki40f.apps.googleusercontent.com';
+/* Push notifications: paste the Web Push key here (Firebase console > Project settings > Cloud Messaging > Web Push certificates). It is a public key, not a secret. While empty, the Notifications card stays hidden. */
+const VAPID_KEY='BAy55j5aLrZBPcXDlu1Mf_XzpnTF4dXzNPWw6pIi5215Aev3vO6qDhOJ-wBK-0BPxymqtqm-Ph4aNPuYSOkHXqk';
 const DVLA_LOOKUP_URL='https://custom-remaps-dvla.customremaps.workers.dev';
 const EMAIL_RE=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const APP_URL=location.origin+location.pathname;
@@ -636,6 +638,9 @@ const FB={
   finishLink:async em=>{await signInWithEmailLink(auth,em,location.href);try{localStorage.removeItem('emailForSignIn')}catch(e){}try{history.replaceState(null,'',APP_URL+location.hash)}catch(e){}},
   signOut:()=>signOut(auth),
   saveProfile:u=>setDoc(doc(fs,'profiles',u.uid),{name:u.displayName||String(u.email||'').split('@')[0],avatarUrl:u.photoURL||''},{merge:true}),
+  pushGet:uid=>getDoc(doc(fs,'push/'+uid)).then(s=>s.exists()?s.data():{}),
+  pushSave:(uid,d)=>setDoc(doc(fs,'push/'+uid),d,{merge:true}),
+  pushDelField:()=>deleteField(),
   batchSet:async entries=>{for(let i=0;i<entries.length;i+=400){const b=writeBatch(fs);entries.slice(i,i+400).forEach(e=>b.set(doc(fs,e[0]),e[1]));await b.commit()}}
 };
 
@@ -1157,6 +1162,7 @@ function renderMine(){
       h+='<button class="btn ghost" data-act="past-hide" style="align-self:flex-start">Hide the full list</button>';
     }
   }
+  h+=pushHTML();
   h+='<p class="note">My jobs shows the jobs given to you. The Workshop tab shows every unit job.</p><button class="btn ghost" data-act="signout" style="align-self:flex-start">Sign out of '+esc(S.email||'')+'</button>';
   $('#view').innerHTML=h;
 }
@@ -1460,7 +1466,7 @@ async function submitForm(f){
   const data={type:f.elements.type.value==='mobile'?'mobile':'unit',date:v('date'),start:v('start'),duration:Number(v('duration'))||60,
     bay:v('bay'),address:(f.elements.type.value!=='mobile'&&!old)?'':v('address'),customerName:v('customerName'),phone:v('phone'),reg:v('reg').toUpperCase(),vehicle:v('vehicle'),
     service:v('service'),description:v('description'),price:f.elements.paid.value==='free'?0:num(v('price')),deposit:f.elements.paid.value==='free'?0:num(v('deposit')),paid:f.elements.paid.value==='yes',noCharge:f.elements.paid.value==='free',payMethod:f.elements.paid.value==='yes'?(f.elements.payMethod.value||''):'',notes:v('notes'),
-    clientId:v('clientId'),assignee:wid,techId:tech?tech.id:'',techName:tech?tech.name:'',status:old?(old.status||'booked'):'booked',createdAt:old&&old.createdAt?old.createdAt:Date.now(),updatedAt:Date.now()};
+    clientId:v('clientId'),assignee:wid,techId:tech?tech.id:'',techName:tech?tech.name:'',status:old?(old.status||'booked'):'booked',createdAt:old&&old.createdAt?old.createdAt:Date.now(),updatedAt:Date.now(),createdBy:old&&old.createdBy?old.createdBy:S.me,updatedBy:S.me};
   if(data.type==='mobile')data.bay='';
   if(!data.date||!data.start){toast('Add a date and start time.');return}
   if(S.manager&&!data.clientId&&data.customerName){
@@ -1817,6 +1823,7 @@ function renderTeam(){
       const sel=free.length?'<label for="'+esc(sid)+'" class="sr">Technician for '+esc(pn)+'</label><select id="'+esc(sid)+'" class="small linksel"><option value="">Choose technician…</option>'+free.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('')+'</select><button class="btn soft sm" data-act="link" data-v="'+esc(c.id)+'">Link</button>':'';
       return '<div class="crew">'+av(c.id,'lg')+'<span class="nm"><b>'+esc(pn)+'</b><span>Opened the app · not linked yet</span></span><div class="linkrow">'+sel+'<button class="btn ghost sm" data-act="link-new" data-v="'+esc(c.id)+'">Add as new technician</button><button class="btn danger sm" data-act="dismiss" data-v="'+esc(c.id)+'">Dismiss</button></div></div>'}).join('')+'</div>';
   }
+  h+=pushHTML();
   h+=backupHTML();
   h+='<button class="btn ghost" data-act="signout" style="align-self:flex-start">Sign out of '+esc(S.email||'')+'</button>';
   $('#view').innerHTML=h;
@@ -1839,7 +1846,7 @@ async function addTech(){
 async function moveJobs(list,toWid,t,extra){
   for(const j of list){
     const body=Object.assign({},j);delete body.id;delete body.wid;
-    body.assignee=toWid;body.techId=t.id;body.techName=t.name;body.updatedAt=Date.now();if(extra)Object.assign(body,extra);
+    body.assignee=toWid;body.techId=t.id;body.techName=t.name;body.updatedAt=Date.now();body.updatedBy=S.me;if(extra)Object.assign(body,extra);
     if(!await write(()=>jobsCol(toWid).doc(j.id).set(body)))return false;
     if(!await write(()=>jobsCol(j.wid).doc(j.id).delete()))return false;
   }
@@ -2053,7 +2060,7 @@ function setBoard(on){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkDay();wake()}});
 setInterval(checkDay,60000);
-window.addEventListener('hashchange',()=>{if(S.ready)setBoard(location.hash==='#board')});
+window.addEventListener('hashchange',()=>{if(!S.ready)return;if(/^#job=/.test(location.hash)){if(!S.unit)openFromHash();return}setBoard(location.hash==='#board')});
 /* the TV never reloads on its own, so pick up new versions of the app: reload once a night while the screen is hidden */
 setInterval(()=>{if(S.unit&&S.bLocked&&new Date().getHours()===4&&Date.now()-(S.bStart||0)>3600000)location.reload()},60000);
 /* the unit screen's date field is picker-only: a click anywhere on it opens the calendar, and typing into the DD/MM/YYYY parts is blocked */
@@ -2120,10 +2127,10 @@ document.addEventListener('click',async ev=>{
   else if(a==='preset'){const f=$('#jobform');const cur=svcList(f.elements.service.value);const i=cur.indexOf(v);if(i<0)cur.push(v);else cur.splice(i,1);f.elements.service.value=cur.join(', ');markPresets(f.elements.service.value)}
   else if(a==='status'||a==='quick'){
     const j=findJob(a==='quick'?v:S.openKey);if(!j)return;const s=a==='quick'?el.dataset.s:v;S.confirmCancel=false;
-    await write(()=>jobsCol(j.wid).doc(j.id).update({status:s,updatedAt:Date.now()}),'Marked '+STATUS[s].toLowerCase());
+    await write(()=>jobsCol(j.wid).doc(j.id).update({status:s,updatedAt:Date.now(),updatedBy:S.me,statusBy:S.me}),'Marked '+STATUS[s].toLowerCase());
     if(S.sheet==='detail')renderDetail();
   }
-  else if(a==='paid'){const j=findJob(S.openKey);if(!j)return;await write(()=>jobsCol(j.wid).doc(j.id).update({paid:!j.paid,noCharge:false,updatedAt:Date.now()}),j.paid?'Marked not paid':'Marked as paid')}
+  else if(a==='paid'){const j=findJob(S.openKey);if(!j)return;await write(()=>jobsCol(j.wid).doc(j.id).update({paid:!j.paid,noCharge:false,updatedAt:Date.now(),updatedBy:S.me}),j.paid?'Marked not paid':'Marked as paid')}
   else if(a==='del'){S.confirmDel=true;renderDetail()}
   else if(a==='del-no'){S.confirmDel=false;renderDetail()}
   else if(a==='gsignin'){el.disabled=true;try{await FB.google()}catch(e){el.disabled=false;toast(e&&e.code==='auth/popup-closed-by-user'?'Sign-in was cancelled.':'Google sign-in didn\'t work here. Try the email link instead.')}}
@@ -2138,6 +2145,10 @@ document.addEventListener('click',async ev=>{
   else if(a==='tech-email-save'){await saveTechEmail(v)}
   else if(a==='backup'){downloadBackup()}
   else if(a==='backup-drive'){backupToDrive()}
+  else if(a==='push-on'){pushEnable()}
+  else if(a==='push-off'){pushOff()}
+  else if(a==='push-ev'){pushToggle(v)}
+  else if(a==='push-test'){pushTest()}
   else if(a==='import-no'){S.importData=null;render()}
   else if(a==='import-yes'){await runImport()}
   else if(a==='dup-ack'){const f=$('#clientform')||$('#jobform');const n=$('#c-name')||$('#f-customerName');if(!f||!n)return;S.dupAck=normName(n.value);if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))}
@@ -2178,7 +2189,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='setpm'){const j=findJob(S.openKey);if(!j||!j.paid)return;const nv=j.payMethod===v?'':v;await write(()=>jobsCol(j.wid).doc(j.id).update({payMethod:nv,updatedAt:Date.now()}),nv?'Payment method saved':'Payment method cleared')}
   else if(a==='setpaid'){const j=findJob(S.openKey);if(!j)return;const cur=j.noCharge?'free':(j.paid?'1':'0');if(cur===v)return;
     const upd=v==='1'?{paid:true,noCharge:false}:v==='free'?{paid:false,noCharge:true,payMethod:'',price:0,deposit:0}:{paid:false,noCharge:false,payMethod:''};
-    upd.updatedAt=Date.now();await write(()=>jobsCol(j.wid).doc(j.id).update(upd),v==='1'?'Marked as paid':v==='free'?'Marked as no charge':'Marked as unpaid')}
+    upd.updatedAt=Date.now();upd.updatedBy=S.me;await write(()=>jobsCol(j.wid).doc(j.id).update(upd),v==='1'?'Marked as paid':v==='free'?'Marked as no charge':'Marked as unpaid')}
   else if(a==='client-book'){const c=S.clients.find(x=>x.id===S.viewClient);if(!c)return;S.viewClient=null;S.prefill=c;S.editing=null;S.clientEdit=null;S.sheet='form';renderForm();S.prefill=null}
   else if(a==='client-del'){S.confirmClientDel=true;renderClientForm()}
   else if(a==='client-del-no'){S.confirmClientDel=false;renderClientForm()}
@@ -2364,6 +2375,108 @@ async function saveTechEmail(id){
 }
 
 /* ---------- backup ---------- */
+/* ---- Push notifications (Firebase Cloud Messaging) ----
+   Each phone registers a token in push/{uid}; a Cloud Function (functions/) sends the notifications.
+   Managers choose which technician activity they hear about. Defaults must match functions/notify.js. */
+const PUSH_MGR=[['booked','A technician books a job'],['status','A technician changes a job\'s status'],['paid','A technician marks a job as paid']];
+const PUSH_TECH=[['assigned','A job is given to you']];
+const PUSH_DEFAULTS={'faisalcruk@gmail.com':{booked:true,status:true,paid:true}};
+const PUSH_SDK='https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js';
+const pushList=()=>S.manager?PUSH_MGR:PUSH_TECH;
+const pushOn=k=>{const e=(S.push&&S.push.events)||{};if(typeof e[k]==='boolean')return e[k];if(!S.manager)return true;const d=PUSH_DEFAULTS[String(S.email||'').toLowerCase()];return !!(d&&d[k])};
+const tokHash=t=>{let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;return 't'+h.toString(36)};
+function pushSupport(){
+  if(!VAPID_KEY)return 'off';
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const standalone=window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+  if(ios&&!standalone)return 'ios-install';
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return 'unsupported';
+  return 'ok';
+}
+async function pushLoad(){
+  if(S.push||pushSupport()==='off'||!S.me)return;
+  S.push={events:{},tok:''};
+  try{const d=await FB.pushGet(S.me);S.push={events:d.events||{},tok:''};
+    const mine=localStorage.getItem('cr:pushTok');if(mine&&d.tokens&&Object.values(d.tokens).includes(mine))S.push.tok=mine}catch(e){}
+  if(S.sheet===null&&(S.tab==='team'||S.tab==='schedule'))render();
+}
+async function pushToken(){
+  const m=await import(PUSH_SDK);
+  const reg=await navigator.serviceWorker.register('firebase-messaging-sw.js',{scope:'./'});await navigator.serviceWorker.ready;
+  const mg=m.getMessaging(fbApp);
+  const tok=await m.getToken(mg,{vapidKey:VAPID_KEY,serviceWorkerRegistration:reg});
+  if(!S.pushFg){S.pushFg=true;m.onMessage(mg,p=>{const n=(p&&p.notification)||{};toast((n.title||'')+(n.body?': '+n.body:''))})}
+  return {tok:tok,reg:reg,m:m,mg:mg};
+}
+async function pushEnable(){
+  if(S.pushBusy)return;S.pushBusy=true;
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){toast(perm==='denied'?'Notifications are blocked. Allow them for this app in your phone settings.':'Notifications were not turned on.');return}
+    const r=await pushToken();if(!r.tok)throw new Error('token');
+    const tk={};tk[tokHash(r.tok)]=r.tok;
+    await FB.pushSave(S.me,{email:S.email||'',tokens:tk,updatedAt:Date.now()});
+    try{localStorage.setItem('cr:pushTok',r.tok)}catch(e){}
+    S.push=Object.assign(S.push||{events:{}},{tok:r.tok});
+    toast('Notifications are on for this phone.');
+  }catch(e){toast('Couldn\'t turn on notifications. Check your connection and try again.')}
+  finally{S.pushBusy=false;render()}
+}
+async function pushOff(){
+  if(S.pushBusy||!S.push)return;S.pushBusy=true;
+  try{
+    const tok=S.push.tok;
+    if(tok){const tk={};tk[tokHash(tok)]=FB.pushDelField();await FB.pushSave(S.me,{tokens:tk});
+      try{const m=await import(PUSH_SDK);await m.deleteToken(m.getMessaging(fbApp))}catch(e){}}
+    try{localStorage.removeItem('cr:pushTok')}catch(e){}
+    S.push.tok='';toast('Notifications are off for this phone.');
+  }catch(e){toast('Couldn\'t turn them off. Try again.')}
+  finally{S.pushBusy=false;render()}
+}
+async function pushToggle(k){
+  if(!S.push)return;const ev=Object.assign({},S.push.events);ev[k]=!pushOn(k);
+  try{await FB.pushSave(S.me,{email:S.email||'',events:ev,updatedAt:Date.now()});S.push.events=ev;render()}catch(e){toast('Couldn\'t save that. Try again.')}
+}
+async function pushTest(){
+  try{const reg=await navigator.serviceWorker.ready;await reg.showNotification('Custom Remaps',{body:'This is a test. Notifications are working on this phone.',icon:'icon-192.png',tag:'cr-test'})}catch(e){toast('Couldn\'t show a test notification.')}
+}
+/* tokens can change: quietly refresh this phone's token when the app opens */
+async function pushRefresh(){
+  try{
+    if(pushSupport()!=='ok'||!('Notification' in window)||Notification.permission!=='granted'||!localStorage.getItem('cr:pushTok'))return;
+    const r=await pushToken();if(!r.tok)return;
+    if(r.tok!==localStorage.getItem('cr:pushTok')){const tk={};tk[tokHash(r.tok)]=r.tok;await FB.pushSave(S.me,{email:S.email||'',tokens:tk,updatedAt:Date.now()});localStorage.setItem('cr:pushTok',r.tok);if(S.push)S.push.tok=r.tok}
+  }catch(e){}
+}
+function pushHTML(){
+  const sup=pushSupport();if(sup==='off')return '';
+  pushLoad();
+  let h='<div class="box"><span class="lab">Notifications</span>';
+  if(sup==='ios-install')return h+'<p class="note">To get notifications on an iPhone, add this app to your Home Screen (Share, then Add to Home Screen) and open it from there. Then come back to this page.</p></div>';
+  if(sup==='unsupported')return h+'<p class="note">This phone\'s browser can\'t receive notifications from the app.</p></div>';
+  const perm=('Notification' in window)?Notification.permission:'default';
+  const on=!!(S.push&&S.push.tok)&&perm==='granted';
+  if(perm==='denied')return h+'<p class="note">Notifications are blocked for this app. Allow them in your phone\'s settings, then reload.</p></div>';
+  if(!on){
+    h+='<p class="note">'+(S.manager?'Get a notification on this phone when a technician books a job, changes its status or marks it paid. You choose which ones.':'Get a notification on this phone when a job is given to you.')+'</p>'+
+      '<div class="remind"><button class="btn pri" data-act="push-on"'+(S.pushBusy?' disabled':'')+'>Turn on notifications</button></div></div>';
+    return h;
+  }
+  h+='<p class="note">On for this phone. Choose what you hear about:</p><div class="remind" style="flex-direction:column;align-items:stretch">';
+  pushList().forEach(e=>{const o=pushOn(e[0]);h+='<button class="btn '+(o?'soft':'ghost')+'" data-act="push-ev" data-v="'+e[0]+'" role="switch" aria-checked="'+o+'" style="justify-content:space-between;text-align:left"><span>'+esc(e[1])+'</span><b>'+(o?'On':'Off')+'</b></button>'});
+  h+='</div><div class="remind"><button class="btn ghost" data-act="push-test">Send a test</button><button class="btn ghost" data-act="push-off"'+(S.pushBusy?' disabled':'')+'>Turn off on this phone</button></div></div>';
+  return h;
+}
+/* open a job from a notification link (#job=...) */
+function openFromHash(){
+  const m=/^#job=(.+)$/.exec(location.hash||'');if(!m)return;
+  let key='';try{key=decodeURIComponent(m[1])}catch(e){return}
+  let n=0;const t=setInterval(()=>{
+    if(findJob(key)){clearInterval(t);try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+      S.openKey=key;S.confirmDel=false;S.confirmCancel=false;openSheet('detail');renderDetail()}
+    else if(++n>20){clearInterval(t);try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+  },500);
+}
 const agoDays=t=>{const d=Math.floor((Date.now()-t)/864e5);return d<=0?'today':d===1?'yesterday':d+' days ago'};
 function backupHTML(){
   if(DRIVE_CLIENT_ID)loadGis().catch(()=>{});
@@ -2482,6 +2595,7 @@ async function boot(){
       if(sig!==last)FB.saveProfile(u).then(()=>{try{localStorage.setItem('profSig',sig)}catch(e){}},()=>{})}
     if(S.manager){restoreTab();S.ready=true;startManager();backupNudge()}
     else{const ok=await startWorker();if(!ok)return;restoreTab();S.ready=true}
+    if(!S.unit){openFromHash();setTimeout(pushRefresh,3000)}
     try{localStorage.setItem('cr:role',S.manager?'manager':S.unit?'unit':'tech')}catch(e){}
     setBoard(location.hash==='#board');
     if(!S.unit)maybeSurprise();
