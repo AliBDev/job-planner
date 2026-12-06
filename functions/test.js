@@ -57,7 +57,7 @@ const job = { customerName: 'Adam VW', reg: 'AB12CDE', date: '2026-12-07', start
   // unit screen status change
   t = mk();
   await handle('', 'j2', job, Object.assign({}, job, { status: 'done', statusBy: 'unit', updatedBy: 't1' }), t.deps);
-  assert.match(t.sent[0][3], /^The workshop screen marked/);
+  assert.match(t.sent[0][3], /^Adam VW \(AB12CDE\), Mon 7 Dec, 09:30 marked as done at the unit$/);
   // stale statusBy:'unit' but tech changed it (statusBy now tech): attributed to tech
   t = mk();
   await handle('t1', 'j1', Object.assign({}, job, { statusBy: 'unit' }), Object.assign({}, job, { status: 'done', updatedBy: 't1', statusBy: 't1' }), t.deps);
@@ -65,7 +65,7 @@ const job = { customerName: 'Adam VW', reg: 'AB12CDE', date: '2026-12-07', start
   // unit screen booking
   t = mk();
   await handle('', 'j4', null, Object.assign({}, job, { createdBy: 'unit' }), t.deps);
-  assert.match(t.sent[0][3], /^The workshop screen booked/);
+  assert.match(t.sent[0][3], /^Adam VW \(AB12CDE\), Mon 7 Dec, 09:30 booked at the unit$/);
   // unrelated edits and unknown writers send nothing
   t = mk();
   await handle('t1', 'j1', job, Object.assign({}, job, { notes: 'x', updatedBy: 't1' }), t.deps);
