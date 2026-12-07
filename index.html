@@ -1284,7 +1284,7 @@ window.addEventListener('popstate',()=>{
   syncBackGuard();
 });
 function openSheet(kind){S.sheet=kind;$('#sheet').hidden=false;document.body.style.overflow='hidden';syncBackGuard()}
-function closeSheet(){watchPhotos('');S.confirmTake=false;S.dupAck=null;S.sheet=null;S.openKey=null;S.confirmCancel=false;S.editing=null;S.confirmDel=false;S.clientEdit=null;S.confirmClientDel=false;S.prefill=null;S.viewClient=null;S.returnClient=null;S.cvFilter='all';S.returnSearch=false;S.sqLock=null;$('#sheet').hidden=true;syncBackGuard();$('#panel').innerHTML='';document.body.style.overflow=''}
+function closeSheet(){watchPhotos('');S.confirmTake=false;S.dupAck=null;S.regAck=null;S.sheet=null;S.openKey=null;S.confirmCancel=false;S.editing=null;S.confirmDel=false;S.clientEdit=null;S.confirmClientDel=false;S.prefill=null;S.viewClient=null;S.returnClient=null;S.cvFilter='all';S.returnSearch=false;S.sqLock=null;$('#sheet').hidden=true;syncBackGuard();$('#panel').innerHTML='';document.body.style.overflow=''}
 /* after a confirm box appears at the bottom of the job sheet, scroll so all of it is visible */
 function showConfirm(){requestAnimationFrame(()=>{const c=document.querySelector('#panel .confirm');if(c)c.scrollIntoView({block:'nearest',behavior:'smooth'})})}
 function renderDetail(){
@@ -1406,6 +1406,19 @@ function similarClients(name,excludeId){
     else if(l&&cl&&Math.max(l.length,cl.length)>=4&&lev(l,cl)<=1)r=1;
     return r?{c:c,r:r}:null}).filter(Boolean).sort((a,b)=>b.r-a.r||String(a.c.name).localeCompare(String(b.c.name))).slice(0,3).map(x=>x.c);
 }
+const regKey=r=>String(r||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function regClashes(reg,date,selfId){
+  const k=regKey(reg);if(!k||!date)return [];
+  return S.jobs.concat(S.others||[]).filter(j=>j.id!==selfId&&j.status!=='cancelled'&&j.date===date&&regKey(j.reg)===k).sort((a,b)=>String(a.start).localeCompare(String(b.start)));
+}
+function showRegDup(list,reg){
+  const slot=$('#dup-slot');if(!slot)return false;
+  slot.innerHTML='<div class="confirm dup"><p><b>'+esc(reg)+' is already booked on '+esc(longDay(list[0].date))+'.</b> '+
+    list.map(j=>esc(j.start||'')+' '+esc(j.customerName||'')+(j.service?' ('+esc(j.service)+')':'')).join('; ')+'. Is this a second job on the same car?</p>'+
+    '<button type="button" class="btn soft" data-act="regdup-ack">Yes, book it as well</button></div>';
+  try{slot.scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}
+  return true;
+}
 function showDup(kind,sims){
   const slot=$('#dup-slot');if(!slot)return false;
   const job=kind==='job';
@@ -1478,6 +1491,8 @@ async function submitForm(f){
     if(same.length===1)data.clientId=same[0].id;   /* same name apart from Ltd, punctuation or case: link it */
     else if(S.dupAck!==key&&sims.length&&showDup('job',sims))return;
   }
+  {const rc=regClashes(data.reg,data.date,old&&old.id);const rk=regKey(data.reg)+'|'+data.date;
+    if(rc.length&&S.regAck!==rk&&showRegDup(rc,data.reg))return}
   if(f.elements.saveClient&&f.elements.saveClient.checked&&!data.clientId&&!data.customerName){toast('Add a customer name to save them as a client.');return}
   if(f.elements.saveClient&&f.elements.saveClient.checked&&!data.clientId){
     const cref=S.db.collection('board/main/clients').doc();
@@ -2155,6 +2170,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='import-no'){S.importData=null;render()}
   else if(a==='import-yes'){await runImport()}
   else if(a==='dup-ack'){const f=$('#clientform')||$('#jobform');const n=$('#c-name')||$('#f-customerName');if(!f||!n)return;S.dupAck=normName(n.value);if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))}
+  else if(a==='regdup-ack'){const f=$('#jobform');if(!f)return;S.regAck=regKey(f.elements.reg.value)+'|'+f.elements.date.value;if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))}
   else if(a==='dup-use'){const c=S.clients.find(x=>x.id===v);const f=$('#jobform');if(!c||!f)return;const E=f.elements;
     E.clientId.value=c.id;E.customerName.value=c.name||'';if(!E.phone.value&&c.phone)E.phone.value=c.phone;if(!E.address.value&&c.address)E.address.value=c.address;
     $('#f-lookup').innerHTML=lookupHTML(c);const sw=$('#saveclient-wrap');if(sw)sw.hidden=true;E.saveClient.checked=false;
@@ -2245,7 +2261,7 @@ document.addEventListener('input',async ev=>{
   if(t.id==='f-service')markPresets(t.value);
   if(t.form&&t.form.id==='sqform')sqUpdate(t);
   if(t.id==='f-client')showSugg(t.value);
-  if(t.id==='c-name'||t.id==='f-customerName'){const sl=$('#dup-slot');if(sl)sl.innerHTML=''}
+  if(t.id==='c-name'||t.id==='f-customerName'||t.id==='f-reg'||t.id==='f-date'){const sl=$('#dup-slot');if(sl)sl.innerHTML=''}
   if(t.id==='client-search')renderClients();
   if(t.id==='msg-input'){t.style.height='auto';t.style.height=Math.min(120,t.scrollHeight)+'px'}
   if(t.id==='crew-search'){const hits=await S.user.search(t.value);S.searchHits=hits;const r=$('#results');if(r)r.innerHTML=renderHits()}
