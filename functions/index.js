@@ -49,7 +49,7 @@ const deps = {
       webpush: {
         headers: { Urgency: 'high' },
         fcmOptions: { link: n.url },
-        notification: { icon: APP_URL + 'icon-192.png', badge: APP_URL + 'icon-192.png', tag: n.tag }
+        notification: { icon: APP_URL + 'icon-192.png', badge: APP_URL + 'badge-96.png', tag: n.tag }
       }
     });
     const dead = {};
