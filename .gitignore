@@ -2,3 +2,5 @@ node_modules/
 functions/package-lock.json
 functions/*.log
 .DS_Store
+functions/.env
+functions/.env.*

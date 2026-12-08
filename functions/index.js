@@ -1,9 +1,11 @@
 /* Custom Remaps: sends push notifications when jobs change.
    Deploy with `firebase deploy --only functions` (see ../NOTIFICATIONS.md). */
-const { onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onDocumentWritten, onDocumentCreated } = require('firebase-functions/v2/firestore');
+const { defineSecret, defineString } = require('firebase-functions/params');
 const { setGlobalOptions, logger } = require('firebase-functions/v2');
 const admin = require('firebase-admin');
 const { handle, APP_URL } = require('./notify');
+const disclaimer = require('./disclaimer');
 
 admin.initializeApp();
 /* Must match where the Firestore database lives (Firebase console > Firestore > Data shows the location). */
@@ -74,3 +76,34 @@ const run = (owner, id, event) => handle(
 exports.notifyCrewJob = onDocumentWritten('crew/{uid}/jobs/{id}', e => run(e.params.uid, e.params.id, e));
 /* jobs not given to anyone yet (office / unit) */
 exports.notifyBoardJob = onDocumentWritten('board/main/jobs/{id}', e => run('', e.params.id, e));
+
+/* ---------- booking email with the terms (sent once, when a job is created) ----------
+   Needs the RESEND_API_KEY secret and a verified sending domain: see ../EMAIL.md */
+const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
+const MAIL_FROM = defineString('MAIL_FROM', { default: 'Custom Remaps UK <bookings@customremapsuk.com>' });
+const MAIL_REPLY_TO = defineString('MAIL_REPLY_TO', { default: '' });
+
+const mailDeps = {
+  claim: async (id, doc) => {
+    try { await db.doc('mailLog/' + id).create(doc); return true; } catch (err) { return false; }   /* already handled: a retry or a second trigger */
+  },
+  finish: (id, patch) => db.doc('mailLog/' + id).set(patch, { merge: true }),
+  mail: async msg => {
+    const body = { from: MAIL_FROM.value(), to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html };
+    if (MAIL_REPLY_TO.value()) body.reply_to = MAIL_REPLY_TO.value();
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + RESEND_API_KEY.value(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('Resend ' + r.status + ': ' + (j.message || j.name || 'failed'));
+    return j;
+  }
+};
+const sendTerms = e => disclaimer.handleCreated(e.params.id, e.data && e.data.data(), mailDeps)
+  .then(r => logger.info('terms email ' + r + ' for job ' + e.params.id))
+  .catch(err => logger.error('terms email crashed', err));
+
+exports.emailTermsCrewJob = onDocumentCreated({ document: 'crew/{uid}/jobs/{id}', secrets: [RESEND_API_KEY] }, sendTerms);
+exports.emailTermsBoardJob = onDocumentCreated({ document: 'board/main/jobs/{id}', secrets: [RESEND_API_KEY] }, sendTerms);
