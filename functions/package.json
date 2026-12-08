@@ -3,7 +3,7 @@
   "private": true,
   "engines": { "node": "22" },
   "main": "index.js",
-  "scripts": { "test": "node test.js" },
+  "scripts": { "test": "node test.js && node test-disclaimer.js" },
   "dependencies": {
     "firebase-admin": "^12.7.0",
     "firebase-functions": "^6.1.0"

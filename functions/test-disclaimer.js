@@ -1,0 +1,28 @@
+const assert = require('assert');
+const { build, shouldSend, handleCreated, TERMS } = require('./disclaimer');
+const job = { customerName: 'jo bloggs', email: 'jo@example.com', date: '2026-12-09', start: '10:00', reg: 'AB12 CDE', vehicle: 'VW Golf', service: 'Stage 1 Tuning', type: 'unit', status: 'booked' };
+let t = 0; const ok = (c, m) => { assert(c, m); t++; };
+const m = build(job);
+ok(/Wednesday 9 December 2026 at 10:00/.test(m.text), 'long date and time');
+ok(/AB12 CDE VW Golf/.test(m.text) && /Stage 1 Tuning/.test(m.text), 'vehicle and work');
+const x = build({ ...job, customerName: '<b>jo</b> bloggs', vehicle: '<i>x</i>' });
+ok(x.html.includes('&lt;b&gt;jo&lt;/b&gt;') && !x.html.includes('<i>x') && x.html.includes('&lt;i&gt;'), 'html is escaped');
+ok(/^Hi Jo,/.test(m.text), 'first name');
+ok(TERMS.every(x => m.text.includes(x[1])), 'every term is in the text email');
+ok(/At: Unit 7, Mill Lane/.test(build({ ...job, type: 'mobile', address: 'Unit 7\nMill Lane' }).text), 'mobile address on one line');
+ok(/At our workshop/.test(m.text), 'unit jobs say workshop');
+ok(shouldSend(job), 'normal job sends');
+ok(!shouldSend({ ...job, knownClient: true }), 'known client: no email');
+ok(!shouldSend({ ...job, email: '' }) && !shouldSend({ ...job, email: 'nope' }), 'no or bad email: no email');
+ok(!shouldSend({ ...job, status: 'cancelled' }), 'cancelled: no email');
+ok(!shouldSend({ ...job, customerName: 'James Patel (example)' }), 'demo job: no email');
+(async () => {
+  const log = {}, sent = [];
+  const deps = { claim: async (id, d) => { if (log[id]) return false; log[id] = d; return true; }, finish: async (id, p) => { Object.assign(log[id], p); }, mail: async x => { sent.push(x); return { id: 'r1' }; } };
+  ok(await handleCreated('a', job, deps) === 'sent' && sent.length === 1 && log.a.status === 'sent' && sent[0].to === 'jo@example.com', 'sends once and logs');
+  ok(await handleCreated('a', job, deps) === 'duplicate' && sent.length === 1, 'a repeat trigger does not send twice');
+  ok(await handleCreated('b', { ...job, knownClient: true }, deps) === 'skipped' && !log.b, 'skipped jobs are not logged');
+  const bad = { ...deps, mail: async () => { throw new Error('Resend 403: domain not verified'); } };
+  ok(await handleCreated('c', job, bad) === 'failed' && /403/.test(log.c.error) && log.c.status === 'failed', 'failure is logged, not thrown');
+  console.log('disclaimer tests passed: ' + t);
+})();
