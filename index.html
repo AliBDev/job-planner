@@ -1310,8 +1310,8 @@ function renderDetail(){
     h+='<div class="box"><span class="lab">'+(j.type==='mobile'?'Job location':'Customer address')+'</span><p class="pre" style="font-size:15px;color:var(--ink)">'+esc(j.address)+'</p><a class="btn soft" style="align-self:flex-start" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(j.address.replace(/\n/g,', '))+'">'+ICON.nav+'Directions</a></div>';
   }
   {const cl0=j.clientId?S.clients.find(x=>x.id===j.clientId):(S.manager&&j.customerName?S.clients.find(x=>normName(x.name)===normName(j.customerName)):null);watchPhotos(cl0?cl0.id:'');h+=photosHTML(cl0?cl0.id:'')}
-  if(j.phone||j.customerName){
-    h+='<div class="box"><span class="lab">Customer</span><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div class="kv"><b style="font-size:16px">'+esc(j.customerName||'')+'</b>'+(j.phone?'<span class="m" style="user-select:all">'+esc(j.phone)+'</span>':'')+'</div>'+
+  if(j.phone||j.customerName||j.email){
+    h+='<div class="box"><span class="lab">Customer</span><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div class="kv"><b style="font-size:16px">'+esc(j.customerName||'')+'</b>'+(j.phone?'<span class="m" style="user-select:all">'+esc(j.phone)+'</span>':'')+(j.email?'<span class="m" style="user-select:all;word-break:break-all">'+esc(j.email)+'</span>':'')+'</div>'+
       (j.phone?'<div style="display:flex;gap:8px"><a class="iconbtn" href="tel:'+esc(j.phone.replace(/[^\d+]/g,''))+'" aria-label="Call '+esc(j.customerName||'customer')+'">'+ICON.phone+'</a><button class="iconbtn" style="background:var(--neutral-soft);color:var(--neutral)" data-act="copy" data-v="'+esc(j.phone)+'" aria-label="Copy phone number">'+ICON.copy+'</button></div>':'')+'</div></div>';
   }
   if(j.phone&&st!=='cancelled'&&canAct){
@@ -1351,7 +1351,7 @@ function renderForm(){
   const fd=formDay();
   const base={type:'unit',date:fd,start:(fd===today()?nowHHMM():'09:00'),duration:60,techId:(S.worker!=='all'?S.worker:''),wid:'',status:'booked'};
   const pc=S.prefill;
-  if(pc)Object.assign(base,{clientId:pc.id,customerName:pc.name||'',phone:pc.phone||'',address:pc.address||'',price:pc.price||'',notes:pc.notes||'',type:pc.type||'unit'});
+  if(pc)Object.assign(base,{clientId:pc.id,customerName:pc.name||'',phone:pc.phone||'',email:pc.email||'',knownClient:true,address:pc.address||'',price:pc.price||'',notes:pc.notes||'',type:pc.type||'unit'});
   const j=S.editing||base;
   const isNew=!S.editing;
   const linkedC=j.clientId?S.clients.find(c=>c.id===j.clientId):null;
@@ -1366,9 +1366,11 @@ function renderForm(){
      '<div class="grid2"><div class="f"><label for="f-duration">Length</label><select id="f-duration" name="duration">'+durOpts+'</select></div>'+(S.manager?'<div class="f"><label for="f-assignee">Technician</label><select id="f-assignee" name="assignee">'+crewOpts+'</select>'+(S.techs.length?'':'<span class="note" style="font-size:12px">Add technicians in the Team tab.</span>')+'</div>':'<div class="f"><span class="lab" style="padding-top:2px">Technician</span><input type="hidden" name="assignee" value=""><span style="padding:11px 0;font-weight:600">You</span></div>')+'</div>'+
      '<input type="hidden" id="f-bay" name="bay" value="'+esc(j.bay||'')+'"></fieldset>';
   h+='<div class="banner" id="f-clash" role="status" hidden></div>';
-  h+='<fieldset><legend>Customer and vehicle</legend><input type="hidden" name="clientId" id="f-clientId" value="'+esc(linkedC?linkedC.id:'')+'">'+'<div class="regrow"><div class="f"><label for="f-reg">Reg</label><input id="f-reg" name="reg" class="regin" value="'+esc(j.reg||'')+'" autocomplete="off" autocapitalize="characters"></div><div class="f"><label for="f-vehicle">Make and model</label><input id="f-vehicle" name="vehicle" value="'+esc(vehFix(j.vehicle||''))+'" autocomplete="off"></div></div>'+(DVLA_LOOKUP_URL?'<div class="reglook"><button type="button" class="btn soft sm" id="reglook" data-act="reg-lookup">Look up reg</button><p class="note" id="reg-msg" role="status" aria-live="polite"></p></div>':'')+'<div id="f-lookup">'+lookupHTML(linkedC)+'</div><div class="f"><label for="f-customerName">Customer name (optional)</label><input id="f-customerName" name="customerName" autocapitalize="words" value="'+esc(j.customerName||'')+'" autocomplete="off"></div>'+
-     '<div class="f" id="addr-wrap"'+(mob?'':' hidden')+'><label for="f-address" id="addr-label">'+(mob?'Garage and address':'Customer address (optional)')+'</label><textarea id="f-address" name="address" rows="2">'+esc(j.address||'')+'</textarea></div>'+
-     '<div class="f"><label for="f-phone">Phone</label><input id="f-phone" name="phone" type="tel" class="mono" value="'+esc(j.phone||'')+'" autocomplete="off"></div>'+
+  h+='<fieldset><legend>Customer and vehicle</legend><input type="hidden" name="clientId" id="f-clientId" value="'+esc(linkedC?linkedC.id:'')+'">'+'<div class="regrow"><div class="f"><label for="f-reg">Reg</label><input id="f-reg" name="reg" class="regin" value="'+esc(j.reg||'')+'" autocomplete="off" autocapitalize="characters"></div><div class="f"><label for="f-vehicle">Make and model</label><input id="f-vehicle" name="vehicle" value="'+esc(vehFix(j.vehicle||''))+'" autocomplete="off"></div></div>'+(DVLA_LOOKUP_URL?'<div class="reglook"><button type="button" class="btn soft sm" id="reglook" data-act="reg-lookup">Look up reg</button><p class="note" id="reg-msg" role="status" aria-live="polite"></p></div>':'')+'<div id="f-lookup">'+lookupHTML(linkedC)+'</div><div class="f"><label for="f-customerName" id="lb-name">Customer name (optional)</label><input id="f-customerName" name="customerName" autocapitalize="words" value="'+esc(j.customerName||'')+'" autocomplete="off"></div>'+
+     '<div class="f" id="addr-wrap"><label for="f-address" id="addr-label">'+(mob?'Garage and address':'Customer address (optional)')+'</label><textarea id="f-address" name="address" rows="2">'+esc(j.address||'')+'</textarea></div>'+
+     '<div class="f"><label for="f-phone" id="lb-phone">Phone</label><input id="f-phone" name="phone" type="tel" class="mono" value="'+esc(j.phone||'')+'" autocomplete="off"></div>'+
+     '<div class="f"><label for="f-email" id="lb-email">Email (optional)</label><input id="f-email" name="email" type="email" inputmode="email" autocapitalize="none" value="'+esc(j.email||'')+'" autocomplete="off"></div>'+
+     '<label class="check" for="f-known" id="known-wrap"'+(S.editing?' hidden':'')+'><input type="checkbox" id="f-known" name="known"'+(j.knownClient?' checked':'')+'>We know this client, so the contact details are not needed</label>'+
      '<label class="check" for="f-saveclient" id="saveclient-wrap"'+(linkedC||!S.manager?' hidden':'')+'><input type="checkbox" id="f-saveclient" name="saveClient">Save to my client list</label></fieldset>';
   h+='<fieldset><legend>The job</legend><div class="presets">'+SERVICES.map(s=>'<button type="button" class="preset'+(svcList(j.service).includes(s)?' on':'')+'" aria-pressed="'+(svcList(j.service).includes(s)?'true':'false')+'" data-act="preset" data-v="'+esc(s)+'">'+esc(s)+'</button>').join('')+'</div>'+
      '<div class="f"><label for="f-service">Service</label><input id="f-service" name="service" value="'+esc(j.service||'')+'" placeholder="Pick one or more above, or type your own"></div>'+
@@ -1378,7 +1380,7 @@ function renderForm(){
   h+='<fieldset><legend>Notes</legend><div class="f"><label for="f-notes">Notes for the technician</label><textarea id="f-notes" name="notes" rows="2" placeholder="Garage contact, parking, anything to bring">'+esc(j.notes||'')+'</textarea></div></fieldset>';
   h+='<div id="dup-slot" role="alert"></div>';
   h+='<button type="submit" class="btn pri block" id="f-submit">'+(isNew?'Save job':'Save changes')+'</button></form>';
-  $('#panel').innerHTML=h;$('#panel').scrollTop=0;updateLeft();updateClash();
+  $('#panel').innerHTML=h;$('#panel').scrollTop=0;updateLeft();updateClash();updateReq();
 }
 function lookupHTML(c){
   if(c)return '<div class="linked"><span>Saved client: <b>'+esc(c.name)+'</b></span><button type="button" data-act="unpick-client">Change</button></div>';
@@ -1440,14 +1442,23 @@ function showSugg(q){
   const list=suggFor(q);
   box.innerHTML=list.length?list.map(c=>'<button type="button" data-act="pick-client" data-v="'+esc(c.id)+'"><span class="sn"><b>'+esc(c.name)+'</b><span>'+esc([firstLine(c.address),c.phone].filter(Boolean).join(' · '))+'</span></span>'+(c.price?'<span class="price">'+money(c.price)+'</span>':'')+'</button>').join(''):(String(q||'').trim()?'<span class="note">No saved client matches. Fill in the details below.</span>':'');
 }
-function applyType(mob){const b=$('#bay-wrap');if(b)b.hidden=mob;const aw=$('#addr-wrap');if(aw)aw.hidden=!mob;const l=$('#addr-label');if(l)l.textContent=mob?'Garage and address':'Customer address (optional)'}
+function applyType(mob){const b=$('#bay-wrap');if(b)b.hidden=mob;updateReq()}
+/* New unit jobs need name, address, phone and email unless the client is known. Edits and mobile jobs are never blocked. */
+function needContact(f){return !S.editing&&f.elements.type.value!=='mobile'&&!(f.elements.known&&f.elements.known.checked)}
+function updateReq(){const f=$('#jobform');if(!f)return;const mob=f.elements.type.value==='mobile',need=needContact(f);
+  const set=(id,t)=>{const e=document.getElementById(id);if(e)e.textContent=t};
+  set('lb-name',need?'Customer name (required)':'Customer name (optional)');
+  set('addr-label',mob?'Garage and address':need?'Customer address (required)':'Customer address (optional)');
+  set('lb-phone',need?'Phone (required)':'Phone');
+  set('lb-email',need?'Email (required)':'Email (optional)');
+  const kw=$('#known-wrap');if(kw)kw.hidden=mob||!!S.editing}
 function fillFromClient(c){
   const f=$('#jobform');if(!f)return;const E=f.elements;
-  E.customerName.value=c.name||'';E.phone.value=c.phone||'';E.address.value=c.address||'';
+  E.customerName.value=c.name||'';E.phone.value=c.phone||'';E.address.value=c.address||'';E.email.value=c.email||'';if(E.known)E.known.checked=true;
   if(c.price)E.price.value=c.price;
   if(c.notes&&!E.notes.value)E.notes.value=c.notes;
   if(c.type){const r=document.getElementById('f-type-'+c.type);if(r){r.checked=true;applyType(c.type==='mobile')}}
-  E.clientId.value=c.id;$('#f-lookup').innerHTML=lookupHTML(c);$('#saveclient-wrap').hidden=true;E.saveClient.checked=false;updateLeft();updateClash();
+  E.clientId.value=c.id;$('#f-lookup').innerHTML=lookupHTML(c);$('#saveclient-wrap').hidden=true;E.saveClient.checked=false;updateLeft();updateClash();updateReq();
 }
 const titleCase=t=>String(t||'').toLowerCase().replace(/(^|[\s-])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
 /* Words that must always be written in capitals (or a fixed style). Add your own to this list: lower-case word on the left, how it should look on the right. */
@@ -1479,11 +1490,16 @@ async function submitForm(f){
   const old=S.editing;
   const techId=v('assignee');const tech=techById(techId);const wid=S.manager?((tech&&tech.uid)||''):S.me;
   const data={type:f.elements.type.value==='mobile'?'mobile':'unit',date:v('date'),start:v('start'),duration:Number(v('duration'))||60,
-    bay:v('bay'),address:(f.elements.type.value!=='mobile'&&!old)?'':v('address'),customerName:v('customerName'),phone:v('phone'),reg:v('reg').toUpperCase(),vehicle:v('vehicle'),
+    bay:v('bay'),address:v('address'),customerName:v('customerName'),phone:v('phone'),email:v('email'),knownClient:!old&&f.elements.type.value!=='mobile'&&!!f.elements.known.checked,reg:v('reg').toUpperCase(),vehicle:v('vehicle'),
     service:v('service'),description:v('description'),price:f.elements.paid.value==='free'?0:num(v('price')),deposit:f.elements.paid.value==='free'?0:num(v('deposit')),paid:f.elements.paid.value==='yes',noCharge:f.elements.paid.value==='free',payMethod:f.elements.paid.value==='yes'?(f.elements.payMethod.value||''):'',notes:v('notes'),
     clientId:v('clientId'),assignee:wid,techId:tech?tech.id:'',techName:tech?tech.name:'',status:old?(old.status||'booked'):'booked',createdAt:old&&old.createdAt?old.createdAt:Date.now(),updatedAt:Date.now(),createdBy:old&&old.createdBy?old.createdBy:S.me,updatedBy:S.me};
   if(data.type==='mobile')data.bay='';
   if(!data.date||!data.start){toast('Add a date and start time.');return}
+  if(data.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email)){toast('That email address does not look right.');f.elements.email.focus();return}
+  if(needContact(f)){
+    const miss=[['customerName','customer name'],['address','address'],['phone','phone number'],['email','email address']].filter(x=>!data[x[0]]);
+    if(miss.length){toast('Add the '+miss.map(x=>x[1]).join(', ').replace(/, ([^,]*)$/,' and $1')+', or tick "We know this client".');f.elements[miss[0][0]].focus();return}
+  }
   if(S.manager&&!data.clientId&&data.customerName){
     const key=normName(data.customerName);const sims=similarClients(data.customerName);
     const same=sims.filter(c=>normName(c.name)===key);
@@ -1495,7 +1511,7 @@ async function submitForm(f){
   if(f.elements.saveClient&&f.elements.saveClient.checked&&!data.clientId&&!data.customerName){toast('Add a customer name to save them as a client.');return}
   if(f.elements.saveClient&&f.elements.saveClient.checked&&!data.clientId){
     const cref=S.db.collection('board/main/clients').doc();
-    const okc=await write(()=>cref.set({name:data.customerName.slice(0,80),phone:data.phone,address:data.address,email:'',price:data.price,type:data.type,notes:data.notes,createdAt:Date.now(),updatedAt:Date.now()}));
+    const okc=await write(()=>cref.set({name:data.customerName.slice(0,80),phone:data.phone,address:data.address,email:data.email,price:data.price,type:data.type,notes:data.notes,createdAt:Date.now(),updatedAt:Date.now()}));
     if(okc)data.clientId=cref.id;
   }
   const btn=$('#f-submit');if(btn)btn.disabled=true;
@@ -2250,6 +2266,7 @@ document.addEventListener('change',ev=>{
   if(t.id==='b-date'&&/^\d{4}-\d{2}-\d{2}$/.test(t.value)){S.bTouch=Date.now();S.bDate=t.value===today()?null:t.value;S.bFresh={};renderBoard(true)}
   if(t.id==='goto-date'&&/^\d{4}-\d{2}-\d{2}$/.test(t.value)){S.day=t.value;S.centerDay=true;render()}
   if(t.form&&t.form.id==='sqform')sqUpdate(t);
+  if(t.name==='known'&&t.form&&t.form.id==='jobform')updateReq();
   if(t.name==='type'&&t.form&&t.form.id==='jobform')applyType(t.value==='mobile');
   if(t.form&&t.form.id==='jobform'){updateLeft();updateClash()}
 });
