@@ -1135,7 +1135,7 @@ function renderMine(){
         ((next.reg||next.vehicle)?'<div class="veh">'+(next.reg?'<span class="plate">'+esc(next.reg)+'</span>':'')+'<span>'+esc(vehFix(next.vehicle||''))+'</span></div>':'')+
         '<div style="font-size:14px;color:var(--ink-2)"><b style="font-weight:600">'+esc(next.service||'Job')+'.</b> '+esc(next.description||'')+'</div>'+
         (next.noCharge?'<div class="collect"><span>No charge</span><b>–</b></div>':next.paid?'<div class="collect"><span>Paid in full</span><b>'+money(next.price)+'</b></div>':'<div class="collect"><span>To collect from '+esc(next.customerName||'customer')+'</span><b>'+money(bal)+'</b></div>')+
-        '<div class="two">'+(next.address?'<a class="btn soft" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(next.address.replace(/\n/g,', '))+'">'+ICON.nav+'Directions</a>':'<button class="btn soft" data-act="open" data-v="'+esc(next.wid+'/'+next.id)+'">Details</button>')+
+        '<div class="two">'+(next.address?'<a class="btn soft" target="_blank" rel="noopener" href="'+navUrl(next.address)+'">'+ICON.nav+'Directions</a>':'<button class="btn soft" data-act="open" data-v="'+esc(next.wid+'/'+next.id)+'">Details</button>')+
         (next.status==='in_progress'?'<button class="btn orange" data-act="quick" data-v="'+esc(next.wid+'/'+next.id)+'" data-s="done">Mark done</button>':'<button class="btn orange" data-act="quick" data-v="'+esc(next.wid+'/'+next.id)+'" data-s="in_progress">Start job</button>')+'</div>'+
         '<button class="btn ghost" data-act="open" data-v="'+esc(next.wid+'/'+next.id)+'">See full details</button></div>';
     }
@@ -1163,7 +1163,7 @@ function renderMine(){
       h+='<button class="btn ghost" data-act="past-hide" style="align-self:flex-start">Hide the full list</button>';
     }
   }
-  h+=pushHTML();
+  h+=navHTML();h+=pushHTML();
   h+='<p class="note">My jobs shows the jobs given to you. The Workshop tab shows every unit job.</p><button class="btn ghost" data-act="signout" style="align-self:flex-start">Sign out of '+esc(S.email||'')+'</button>';
   $('#view').innerHTML=h;
 }
@@ -1307,7 +1307,7 @@ function renderDetail(){
   h+='<div class="box"><div class="grid2"><div class="kv"><span class="lab">When</span><b>'+esc(shortDay(j.date))+'</b><span class="m">'+esc(j.start)+' – '+esc(endTime(j.start,j.duration))+'</span></div>'+
      '<div class="kv"><span class="lab">'+'Technician'+'</span>'+(jobTechName(j)?'<b style="display:flex;align-items:center;gap:8px">'+jobAv(j,'md')+esc(jobTechName(j))+'</b>':'<span class="pill p-need" style="align-self:flex-start">Needs a technician</span>')+'</div></div></div>';
   if(j.address){
-    h+='<div class="box"><span class="lab">'+(j.type==='mobile'?'Job location':'Customer address')+'</span><p class="pre" style="font-size:15px;color:var(--ink)">'+esc(j.address)+'</p><a class="btn soft" style="align-self:flex-start" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(j.address.replace(/\n/g,', '))+'">'+ICON.nav+'Directions</a></div>';
+    h+='<div class="box"><span class="lab">'+(j.type==='mobile'?'Job location':'Customer address')+'</span><p class="pre" style="font-size:15px;color:var(--ink)">'+esc(j.address)+'</p><a class="btn soft" style="align-self:flex-start" target="_blank" rel="noopener" href="'+navUrl(j.address)+'">'+ICON.nav+'Directions</a></div>';
   }
   {const cl0=j.clientId?S.clients.find(x=>x.id===j.clientId):(S.manager&&j.customerName?S.clients.find(x=>normName(x.name)===normName(j.customerName)):null);watchPhotos(cl0?cl0.id:'');h+=photosHTML(cl0?cl0.id:'')}
   if(j.phone||j.customerName){
@@ -1718,7 +1718,7 @@ function renderClientView(){
   let ct='';
   if(c.phone)ct+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="mono-s" style="user-select:all">'+esc(c.phone)+'</span><span style="display:flex;gap:8px"><a class="iconbtn" href="tel:'+esc(c.phone.replace(/[^\d+]/g,''))+'" aria-label="Call '+esc(c.name)+'">'+ICON.phone+'</a><button class="iconbtn" style="background:var(--neutral-soft);color:var(--neutral)" data-act="copy" data-v="'+esc(c.phone)+'" aria-label="Copy phone number">'+ICON.copy+'</button></span></div>';
   if(c.email)ct+='<span style="user-select:all;overflow-wrap:anywhere">'+esc(c.email)+'</span>';
-  if(c.address)ct+='<p class="pre" style="color:var(--ink)">'+esc(c.address)+'</p><a class="btn soft" style="align-self:flex-start" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(c.address.replace(/\n/g,', '))+'">'+ICON.nav+'Directions</a>';
+  if(c.address)ct+='<p class="pre" style="color:var(--ink)">'+esc(c.address)+'</p><a class="btn soft" style="align-self:flex-start" target="_blank" rel="noopener" href="'+navUrl(c.address)+'">'+ICON.nav+'Directions</a>';
   if(c.notes)ct+='<p class="pre">'+esc(c.notes)+'</p>';
   if(ct)h+='<div class="box"><span class="lab">Contact</span>'+ct+'</div>';
   h+=photosHTML(c.id);
@@ -1840,7 +1840,7 @@ function renderTeam(){
       const sel=free.length?'<label for="'+esc(sid)+'" class="sr">Technician for '+esc(pn)+'</label><select id="'+esc(sid)+'" class="small linksel"><option value="">Choose technician…</option>'+free.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('')+'</select><button class="btn soft sm" data-act="link" data-v="'+esc(c.id)+'">Link</button>':'';
       return '<div class="crew">'+av(c.id,'lg')+'<span class="nm"><b>'+esc(pn)+'</b><span>Opened the app · not linked yet</span></span><div class="linkrow">'+sel+'<button class="btn ghost sm" data-act="link-new" data-v="'+esc(c.id)+'">Add as new technician</button><button class="btn danger sm" data-act="dismiss" data-v="'+esc(c.id)+'">Dismiss</button></div></div>'}).join('')+'</div>';
   }
-  h+=pushHTML();
+  h+=navHTML();h+=pushHTML();
   h+=backupHTML();
   h+='<button class="btn ghost" data-act="signout" style="align-self:flex-start">Sign out of '+esc(S.email||'')+'</button>';
   $('#view').innerHTML=h;
@@ -2162,6 +2162,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='tech-email-save'){await saveTechEmail(v)}
   else if(a==='backup'){downloadBackup()}
   else if(a==='backup-drive'){backupToDrive()}
+  else if(a==='nav-app'){try{localStorage.setItem('cr:nav',v)}catch(e){toast('Couldn\'t save that on this phone.');return}render()}
   else if(a==='push-on'){pushEnable()}
   else if(a==='push-off'){pushOff()}
   else if(a==='push-ev'){pushToggle(v)}
@@ -2466,6 +2467,17 @@ async function pushRefresh(){
     if(r.tok!==localStorage.getItem('cr:pushTok')){const tk={};tk[tokHash(r.tok)]=r.tok;await FB.pushSave(S.me,{email:S.email||'',tokens:tk,updatedAt:Date.now()});localStorage.setItem('cr:pushTok',r.tok);if(S.push)S.push.tok=r.tok}
   }catch(e){}
 }
+/* Directions: each person picks the app they navigate with (saved on their own phone). */
+const NAV_APPS=[['google','Google Maps'],['waze','Waze'],['apple','Apple Maps']];
+const navHasApple=()=>/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent||'');
+function navApp(){let k='google';try{k=localStorage.getItem('cr:nav')||'google'}catch(e){}return(k==='apple'&&!navHasApple())||!NAV_APPS.some(a=>a[0]===k)?'google':k}
+function navUrl(addr){const q=encodeURIComponent(String(addr||'').replace(/\n/g,', ')),k=navApp();
+  if(k==='waze')return 'https://waze.com/ul?q='+q+'&navigate=yes';
+  if(k==='apple')return 'https://maps.apple.com/?daddr='+q;
+  return 'https://www.google.com/maps/search/?api=1&query='+q}
+function navHTML(){const cur=navApp();
+  return '<div class="box"><span class="lab">Directions</span><p class="note">Which app the Directions buttons open. This is saved on this phone only.</p><div class="seg" role="radiogroup" aria-label="Navigation app">'+
+    NAV_APPS.filter(a=>a[0]!=='apple'||navHasApple()).map(a=>'<button type="button" role="radio" aria-checked="'+(a[0]===cur)+'" class="'+(a[0]===cur?'on':'')+'" data-act="nav-app" data-v="'+a[0]+'">'+a[1]+'</button>').join('')+'</div></div>'}
 function pushHTML(){
   const sup=pushSupport();if(sup==='off')return '';
   pushLoad();
