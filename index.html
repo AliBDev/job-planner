@@ -482,6 +482,9 @@ body.boardmode::before{background:#0B0F13}
 .b-saver .sv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .b-saver .sv .bg{filter:blur(38px) brightness(.55);transform:scale(1.25)}
 .b-saver .sv.por .fg{object-fit:contain}
+.b-saver .sv .vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.b-saver .sv:not(.isv) .vid{display:none}
+.b-saver .sv.isv img{display:none}
 .b-saver::after{content:"";position:absolute;inset:auto 0 0 0;height:34%;background:linear-gradient(to top,rgba(0,0,0,.72),transparent);pointer-events:none}
 .b-sbrand,.b-saver .b-sclk,.b-saver .b-shint{position:absolute;z-index:2}
 .b-sbrand{left:clamp(20px,3vw,80px);bottom:clamp(20px,3vw,80px)}
@@ -1942,7 +1945,7 @@ function renderBoard(force){
     {const n0=new Date();S.bMin=n0.getHours()*60+n0.getMinutes()}
     if(S.saverList&&S.saverList.length){ /* screensaver of car photos (assets/screensaver/images.json) */
       if(el.querySelector('.b-saver .sv'))return; /* already running: don't restart it every minute */
-      el.innerHTML='<button class="b-splash b-saver" data-act="board-unlock" aria-label="Show the unit jobs"><div class="sv"><img class="bg" alt=""><img class="fg" alt=""></div><div class="sv"><img class="bg" alt=""><img class="fg" alt=""></div><span class="b-sbrand"><img src="assets/logo-tv.png" alt="Custom Remaps UK"></span><span class="b-clock b-sclk" id="b-clock">'+clockHTML(new Date())+'</span><span class="b-cdate b-sdate" id="b-cdate">'+esc(clockDate(new Date()))+'</span></button>';
+      el.innerHTML='<button class="b-splash b-saver" data-act="board-unlock" aria-label="Show the unit jobs"><div class="sv"><img class="bg" alt=""><img class="fg" alt=""><video class="vid" muted playsinline preload="auto"></video></div><div class="sv"><img class="bg" alt=""><img class="fg" alt=""><video class="vid" muted playsinline preload="auto"></video></div><span class="b-sbrand"><img src="assets/logo-tv.png" alt="Custom Remaps UK"></span><span class="b-clock b-sclk" id="b-clock">'+clockHTML(new Date())+'</span><span class="b-cdate b-sdate" id="b-cdate">'+esc(clockDate(new Date()))+'</span></button>';
       S.sIdx=Math.floor(Math.random()*S.saverList.length);
       saverShow(el.querySelector('.sv'),S.saverList[S.sIdx],()=>{});
       const sb=el.querySelector('.b-splash');if(sb){try{sb.focus({preventScroll:true})}catch(e){}}
@@ -2038,7 +2041,7 @@ function lockBoard(){S.bAhead=null;clearTimeout(S.bAheadT);S.bLocked=true;S.bDat
 /* screensaver: loads the picture list once, then cross-fades through the photos every 10 seconds */
 async function loadSaver(){
   try{const r=await fetch('assets/screensaver/images.json',{cache:'no-cache'});const l=r.ok?await r.json():[];
-    const list=(Array.isArray(l)?l:[]).filter(x=>typeof x==='string'&&/^[\w .()-]+\.(jpe?g|png|webp)$/i.test(x)).map(x=>'assets/screensaver/'+encodeURIComponent(x).replace(/%20/g,' '));
+    const list=(Array.isArray(l)?l:[]).filter(x=>typeof x==='string'&&/^[\w .()-]+\.(jpe?g|png|webp|mp4)$/i.test(x)).map(x=>'assets/screensaver/'+encodeURIComponent(x).replace(/%20/g,' '));
     for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]]}
     S.saverList=list;
     if(S.mode==='board'&&S.bLocked&&list.length){const el=$('#board');if(el&&!el.querySelector('.b-saver .sv'))renderBoard(true)}
@@ -2046,22 +2049,35 @@ async function loadSaver(){
 }
 /* put a photo on a layer: landscape fills the screen; portrait is shown whole over a blurred copy of itself */
 function saverShow(layer,src,done){
-  const fg=layer.querySelector('.fg'),bg=layer.querySelector('.bg');
+  const fg=layer.querySelector('.fg'),bg=layer.querySelector('.bg'),vid=layer.querySelector('.vid');
+  if(/\.mp4$/i.test(src)&&vid){ /* a video plays once, muted, then the slideshow moves on */
+    layer.classList.add('isv');layer.classList.remove('por');
+    vid.onerror=()=>saverSkip(src);
+    vid.onended=null;vid.loop=false;vid.muted=true;
+    const go=()=>{vid.oncanplay=null;
+      const p=vid.play();
+      const start=()=>{layer.classList.add('on');S.saverVid=vid;S.saverVidAt=Date.now();vid.onended=()=>{if(S.saverVid===vid){S.saverVid=null;saverTick()}};done()};
+      if(p&&p.then)p.then(start,()=>saverSkip(src));else start()};
+    vid.oncanplay=go;vid.src=src;vid.load();
+    return;
+  }
+  layer.classList.remove('isv');
   fg.onerror=()=>saverSkip(src);
   fg.onload=()=>{layer.classList.toggle('por',fg.naturalHeight>fg.naturalWidth*1.05);bg.src=src;layer.classList.add('on');done()};
   fg.src=src;
 }
-function saverSkip(bad){ /* a picture that won't load is dropped from the list */
-  S.saverList=(S.saverList||[]).filter(x=>x!==bad);
+function saverSkip(bad){ /* a picture or video that won't load is dropped from the list */
+  S.saverList=(S.saverList||[]).filter(x=>x!==bad);S.saverVid=null;
   if(!S.saverList.length&&S.bLocked){const el=$('#board');if(el)el.innerHTML='';renderBoard(true)}
   else if(S.bLocked&&!document.querySelector('#board .b-saver .sv.on'))saverShow(document.querySelector('#board .b-saver .sv'),S.saverList[(S.sIdx=0)],()=>{});
 }
 function saverTick(){
   if(S.mode!=='board'||!S.bLocked||!S.saverList||!S.saverList.length)return;
+  if(S.saverVid&&document.contains(S.saverVid)&&!S.saverVid.ended&&!S.saverVid.error&&Date.now()-(S.saverVidAt||0)<60000)return; /* a video is still playing: it moves the slideshow on when it ends (or after 60 s at most) */
   const layers=[].slice.call(document.querySelectorAll('#board .b-saver .sv'));if(layers.length<2)return;
   const cur=layers.find(i=>i.classList.contains('on'))||layers[0],nxt=layers.find(i=>i!==cur);
   S.sIdx=((S.sIdx||0)+1)%S.saverList.length;
-  saverShow(nxt,S.saverList[S.sIdx],()=>cur.classList.remove('on'));
+  saverShow(nxt,S.saverList[S.sIdx],()=>{cur.classList.remove('on');const v=cur.querySelector('.vid');if(v&&!v.paused)setTimeout(()=>{if(!cur.classList.contains('on')){try{v.pause();v.removeAttribute('src');v.load()}catch(e){}}},1800)});
 }
 setInterval(saverTick,10000);
 let wakeLock=null;
